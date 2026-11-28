@@ -1,15 +1,19 @@
 import { useRef } from 'react';
 import { formatTimestamp, meshKey, type LoadedFile } from '../lib/library';
+import { COMPARE_ROLES, type CompareRole, type RoleKeys } from '../lib/compare';
+import { tintStyle } from './RoleTag';
 
 interface Props {
   files: LoadedFile[];
   selectedKey: string | null;
+  roles: RoleKeys;
   onSelect: (key: string) => void;
+  onToggleRole: (role: CompareRole, key: string) => void;
   onOpenFiles: (files: File[]) => void;
   onRemoveFile: (fileId: string) => void;
 }
 
-export function MeshLibrary({ files, selectedKey, onSelect, onOpenFiles, onRemoveFile }: Props) {
+export function MeshLibrary({ files, selectedKey, roles, onSelect, onToggleRole, onOpenFiles, onRemoveFile }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -54,7 +58,19 @@ export function MeshLibrary({ files, selectedKey, onSelect, onOpenFiles, onRemov
             {file.config.meshes.map((mesh) => {
               const key = meshKey(file.id, mesh.name);
               return (
-                <li key={key}>
+                <li key={key} className="mesh-row">
+                  {COMPARE_ROLES.map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className={roles[role] === key ? 'role-button active' : 'role-button'}
+                      style={tintStyle(role)}
+                      title={roles[role] === key ? `Stop comparing as ${role.toUpperCase()}` : `Compare as ${role.toUpperCase()}`}
+                      onClick={() => onToggleRole(role, key)}
+                    >
+                      {role.toUpperCase()}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     className={key === selectedKey ? 'mesh-item selected' : 'mesh-item'}

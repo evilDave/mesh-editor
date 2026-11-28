@@ -6,24 +6,44 @@ import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolat
 import { colourForValue, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
+import { ROLE_TINT, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
 import type { ViewOptions } from '../viewOptions';
+import { RoleTag } from './RoleTag';
 
 // Bed coordinates are X/Y with Z up, matching the printer
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
+export interface Ghost {
+  role: CompareRole;
+  grid: MeshGrid;
+}
+
 export interface SceneProps {
-  surface: MeshGrid;
-  probed: MeshGrid;
+  /** Mesh shown opaque in the height palette; null when only comparison meshes are visible */
+  surface: MeshGrid | null;
+  probed: MeshGrid | null;
+  colourRange: ColourRange | null;
+  meshArea: Rect;
+  ghosts: Ghost[];
+  comparison: MeshComparison | null;
+  diffRange: ColourRange | null;
   bed: Rect;
   probeArea: Rect | null;
   flatZ: number;
+  /** Extent of everything plotted against height: the shown mesh and the ghosts */
   zRange: { min: number; max: number };
-  colourRange: ColourRange;
+  diffZRange: { min: number; max: number } | null;
   options: ViewOptions;
   onHover: (point: PointValue | null) => void;
 }
 
 const BED_GAP_MM = 6;
+const GHOST_OPACITY = 0.3;
+const TAG_LIFT_MM = 6;
+const AXIS_TITLE_LIFT_MM = 10;
+// Leaves room for the lower axis title between the two stacked graphs
+const STACK_GAP_MM = 22;
+const EQUALITY_COLOUR = '#7ee787';
 
 function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps: unknown[]): T {
   const value = useMemo(factory, deps);
@@ -31,12 +51,14 @@ function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps
   return value;
 }
 
-function Surface({ grid, zScale, colourRange, wireframe, onHover }: {
+/** Without a tint the surface is coloured by height; with one it is drawn as a translucent ghost that ignores the pointer */
+function Surface({ grid, zScale, colourRange, wireframe, onHover, tint }: {
   grid: MeshGrid;
   zScale: number;
-  colourRange: ColourRange;
+  colourRange?: ColourRange;
   wireframe: boolean;
-  onHover: SceneProps['onHover'];
+  onHover?: SceneProps['onHover'];
+  tint?: string;
 }) {
   const geometry = useDisposable(() => {
     const { xCount, yCount } = grid;
@@ -48,8 +70,10 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover }: {
         const k = (j * xCount + i) * 3;
         const z = grid.values[j][i];
         positions.set([gridX(grid, i), gridY(grid, j), z * zScale], k);
-        colour.setRGB(...colourForValue(z, colourRange), THREE.SRGBColorSpace);
-        colours.set([colour.r, colour.g, colour.b], k);
+        if (colourRange) {
+          colour.setRGB(...colourForValue(z, colourRange), THREE.SRGBColorSpace);
+          colours.set([colour.r, colour.g, colour.b], k);
+        }
       }
     }
     const indices: number[] = [];
@@ -89,12 +113,27 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover }: {
   const handleMove = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
     const nearest = nearestGridPoint(grid, event.point.x, event.point.y);
-    onHover({ x: nearest.x, y: nearest.y, z: nearest.z });
+    onHover?.({ x: nearest.x, y: nearest.y, z: nearest.z });
   };
+
+  if (tint) {
+    return (
+      <group>
+        <mesh geometry={geometry} renderOrder={1}>
+          <meshLambertMaterial color={tint} transparent opacity={GHOST_OPACITY} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+        {wireframe && (
+          <lineSegments geometry={gridLines} renderOrder={1}>
+            <lineBasicMaterial color={tint} transparent opacity={0.45} depthWrite={false} />
+          </lineSegments>
+        )}
+      </group>
+    );
+  }
 
   return (
     <group>
-      <mesh geometry={geometry} onPointerMove={handleMove} onPointerOut={() => onHover(null)}>
+      <mesh geometry={geometry} onPointerMove={handleMove} onPointerOut={() => onHover?.(null)}>
         <meshLambertMaterial vertexColors side={THREE.DoubleSide} />
       </mesh>
       {wireframe && (
@@ -103,6 +142,38 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover }: {
         </lineSegments>
       )}
     </group>
+  );
+}
+
+/** Vertical links from A to B at each of A's probe points, coloured by the signed difference */
+function DiffLinks({ probed, zScale, range }: { probed: GridSet; zScale: number; range: ColourRange }) {
+  const { points, colours } = useMemo(() => {
+    const points: [number, number, number][] = [];
+    const colours: THREE.Color[] = [];
+    for (let j = 0; j < probed.diff.yCount; j++) {
+      for (let i = 0; i < probed.diff.xCount; i++) {
+        const x = gridX(probed.diff, i);
+        const y = gridY(probed.diff, j);
+        points.push([x, y, probed.a.values[j][i] * zScale], [x, y, probed.b.values[j][i] * zScale]);
+        const colour = new THREE.Color().setRGB(...colourForValue(probed.diff.values[j][i], range), THREE.SRGBColorSpace);
+        colours.push(colour, colour);
+      }
+    }
+    return { points, colours };
+  }, [probed, zScale, range]);
+
+  return <Line points={points} vertexColors={colours} segments lineWidth={2.5} />;
+}
+
+function GhostTag({ ghost, zScale }: { ghost: Ghost; zScale: number }) {
+  const { grid, role } = ghost;
+  // Front corners stay visible below a stacked difference graph; A left and B right so the tags never collide
+  const column = role === 'a' ? 0 : grid.xCount - 1;
+  const z = grid.values[0][column] * zScale + TAG_LIFT_MM;
+  return (
+    <Html position={[gridX(grid, column), grid.minY, z]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+      <RoleTag role={role} />
+    </Html>
   );
 }
 
@@ -186,9 +257,15 @@ function Label({ position, children, className = '' }: {
   );
 }
 
-function Axes({ bed, baseZ, zRange, zScale }: { bed: Rect; baseZ: number; zRange: SceneProps['zRange']; zScale: number }) {
+interface ZAxis {
+  range: SceneProps['zRange'];
+  /** Scene-space offset of this axis's zero */
+  shift: number;
+  title: string;
+}
+
+function Axes({ bed, baseZ, zAxes, zScale }: { bed: Rect; baseZ: number; zAxes: ZAxis[]; zScale: number }) {
   const step = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
-  const zTicks = [zRange.min, 0, zRange.max].filter((v, i, all) => all.indexOf(v) === i);
   const zAxisX = bed.minX;
   const zAxisY = bed.maxY;
 
@@ -203,38 +280,65 @@ function Axes({ bed, baseZ, zRange, zScale }: { bed: Rect; baseZ: number; zRange
       <Label position={[(bed.minX + bed.maxX) / 2, bed.minY - 20, baseZ]} className="axis-title">X (mm)</Label>
       <Label position={[bed.minX - 24, (bed.minY + bed.maxY) / 2, baseZ]} className="axis-title">Y (mm)</Label>
 
-      <Line points={[[zAxisX, zAxisY, baseZ], [zAxisX, zAxisY, zRange.max * zScale]]} color="#8a919c" lineWidth={1} />
-      {zTicks.map((z) => (
-        <group key={`z${z}`}>
-          <Line points={[[zAxisX - 3, zAxisY, z * zScale], [zAxisX, zAxisY, z * zScale]]} color="#8a919c" lineWidth={1} />
-          <Label position={[zAxisX - 18, zAxisY, z * zScale]}>{z.toFixed(3)}</Label>
-        </group>
-      ))}
-      <Label position={[zAxisX, zAxisY, zRange.max * zScale + 10]} className="axis-title">Z (mm)</Label>
+      {zAxes.map(({ range, shift, title }, index) => {
+        const zTicks = [range.min, 0, range.max].filter((v, i, all) => all.indexOf(v) === i);
+        const bottom = index === 0 ? baseZ : range.min * zScale + shift;
+        return (
+          <group key={title}>
+            <Line points={[[zAxisX, zAxisY, bottom], [zAxisX, zAxisY, range.max * zScale + shift]]} color="#8a919c" lineWidth={1} />
+            {zTicks.map((z) => (
+              <group key={`z${z}`}>
+                <Line points={[[zAxisX - 3, zAxisY, z * zScale + shift], [zAxisX, zAxisY, z * zScale + shift]]} color="#8a919c" lineWidth={1} />
+                <Label position={[zAxisX - 18, zAxisY, z * zScale + shift]}>{z.toFixed(3)}</Label>
+              </group>
+            ))}
+            <Label position={[zAxisX, zAxisY, range.max * zScale + shift + AXIS_TITLE_LIFT_MM]} className="axis-title">{title}</Label>
+          </group>
+        );
+      })}
     </group>
   );
 }
 
-function FlatPlane({ area, z }: { area: Rect; z: number }) {
+function FlatPlane({ area, z, colour = '#ffffff' }: { area: Rect; z: number; colour?: string }) {
   const width = area.maxX - area.minX;
   const depth = area.maxY - area.minY;
   return (
     <group>
       <mesh position={[area.minX + width / 2, area.minY + depth / 2, z]} renderOrder={2}>
         <planeGeometry args={[width, depth]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.18} side={THREE.DoubleSide} depthWrite={false} />
+        <meshBasicMaterial color={colour} transparent opacity={0.18} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      <Line points={rectOutline(area, z)} color="#ffffff" lineWidth={1} transparent opacity={0.6} />
+      <Line points={rectOutline(area, z)} color={colour} lineWidth={1} transparent opacity={0.6} />
     </group>
   );
 }
 
-export function MeshScene({ surface, probed, bed, probeArea, flatZ, zRange, colourRange, options, onHover }: SceneProps) {
+export function MeshScene({
+  surface,
+  probed,
+  colourRange,
+  meshArea,
+  ghosts,
+  comparison,
+  diffRange,
+  bed,
+  probeArea,
+  flatZ,
+  zRange,
+  diffZRange,
+  options,
+  onHover,
+}: SceneProps) {
   const { zScale } = options;
-  const baseZ = Math.min(zRange.min, 0) * zScale - BED_GAP_MM;
+  const stacked = Boolean(comparison && diffRange && diffZRange);
+  // When stacked, the height graph drops to sit just below the difference graph, which keeps its own zero
+  const heightShift = stacked && diffZRange ? Math.min(0, (diffZRange.min - zRange.max) * zScale - STACK_GAP_MM) : 0;
+  const baseZ = Math.min(zRange.min, 0) * zScale + heightShift - BED_GAP_MM;
+  const zAxes: ZAxis[] = [{ range: zRange, shift: heightShift, title: 'Z (mm)' }];
+  if (stacked && diffZRange) zAxes.push({ range: diffZRange, shift: 0, title: 'Δ B − A (mm)' });
   const centre: [number, number, number] = [(bed.minX + bed.maxX) / 2, (bed.minY + bed.maxY) / 2, 0];
   const size = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY);
-  const meshArea: Rect = { minX: surface.minX, maxX: surface.maxX, minY: surface.minY, maxY: surface.maxY };
 
   return (
     <Canvas
@@ -251,11 +355,27 @@ export function MeshScene({ surface, probed, bed, probeArea, flatZ, zRange, colo
       )}
       {options.showMeshBounds && <Line points={rectOutline(meshArea, baseZ + 0.15)} color="#e8e8e8" lineWidth={1.5} />}
 
-      <Surface grid={surface} zScale={zScale} colourRange={colourRange} wireframe={options.wireframe} onHover={onHover} />
-      {options.showProbePoints && <ProbePoints grid={probed} zScale={zScale} />}
-      {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
+      <group position={[0, 0, heightShift]}>
+        {surface && colourRange && (
+          <Surface grid={surface} zScale={zScale} colourRange={colourRange} wireframe={options.wireframe} onHover={onHover} />
+        )}
+        {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} />}
+        {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
+        {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
+        {ghosts.map((ghost) => (
+          <group key={ghost.role}>
+            <Surface grid={ghost.grid} zScale={zScale} wireframe={options.wireframe} tint={ROLE_TINT[ghost.role]} />
+            <GhostTag ghost={ghost} zScale={zScale} />
+          </group>
+        ))}
+      </group>
 
-      <Axes bed={bed} baseZ={baseZ} zRange={zRange} zScale={zScale} />
+      {comparison && diffRange && (
+        <Surface grid={comparison.surface.diff} zScale={zScale} colourRange={diffRange} wireframe={options.wireframe} onHover={onHover} />
+      )}
+      {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
+
+      <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />
       <OrbitControls makeDefault target={centre} enableDamping dampingFactor={0.15} />
     </Canvas>
   );

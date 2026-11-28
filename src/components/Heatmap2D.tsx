@@ -3,7 +3,13 @@ import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolat
 import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
+import { ROLE_TINT, type CompareRole } from '../lib/compare';
 import type { ViewOptions } from '../viewOptions';
+
+export interface RoleOutline {
+  role: CompareRole;
+  rect: Rect;
+}
 
 interface Props {
   surface: MeshGrid;
@@ -12,6 +18,7 @@ interface Props {
   probeArea: Rect | null;
   colourRange: ColourRange;
   options: ViewOptions;
+  outlines?: RoleOutline[];
   onHover: (point: PointValue | null) => void;
 }
 
@@ -39,7 +46,7 @@ function computeLayout(bed: Rect, width: number, height: number): Layout {
   };
 }
 
-export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, onHover }: Props) {
+export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -109,6 +116,23 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
     strokeRect(bed, '#8a919c', []);
     if (options.showProbeArea && probeArea) strokeRect(probeArea, '#f0a030', [6, 4]);
     if (options.showMeshBounds) strokeRect(surface, '#e8e8e8', []);
+
+    // A is tagged at its top-left corner and B at its top-right so tags stay apart when the meshes coincide
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (const { role, rect } of outlines) {
+      strokeRect(rect, ROLE_TINT[role], [5, 3]);
+      const label = role.toUpperCase();
+      const tagW = 16;
+      const tagH = 15;
+      const tagX = role === 'a' ? px(rect.minX) : px(rect.maxX) - tagW;
+      const tagY = py(rect.maxY) - tagH - 3;
+      ctx.fillStyle = ROLE_TINT[role];
+      ctx.fillRect(tagX, tagY, tagW, tagH);
+      ctx.fillStyle = '#111';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
+    }
 
     const probedCellPx = (probed.xCount > 1 ? (probed.maxX - probed.minX) / (probed.xCount - 1) : 0) * layout.scale;
     const showValues = probedCellPx >= MIN_CELL_FOR_VALUES;

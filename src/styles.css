@@ -158,6 +158,67 @@ button:hover {
   color: var(--muted);
 }
 
+.mesh-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mesh-row .mesh-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.role-button {
+  flex: none;
+  width: 22px;
+  padding: 0;
+  line-height: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--panel-border);
+}
+
+.role-button:hover {
+  color: var(--tint);
+  border-color: var(--tint);
+  background: transparent;
+}
+
+.role-button.active {
+  color: #111;
+  background: var(--tint);
+  border-color: var(--tint);
+}
+
+.role-tag {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--tint);
+  color: #111;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.compare-key {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(18, 20, 23, 0.85);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
 .segmented {
   display: inline-flex;
 }
@@ -258,17 +319,37 @@ button:hover {
   display: block;
 }
 
-.legend {
+.legends {
   position: absolute;
   top: 16px;
   right: 16px;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   height: 220px;
   padding: 8px;
   background: rgba(18, 20, 23, 0.75);
   border-radius: 6px;
-  pointer-events: none;
+}
+
+.legend-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.legend-body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-height: 0;
 }
 
 .legend-bar {

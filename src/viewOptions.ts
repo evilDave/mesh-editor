@@ -3,6 +3,8 @@ export interface ViewOptions {
   surface: 'mesh' | 'probed';
   showProbePoints: boolean;
   showFlat: boolean;
+  /** Δ = 0 plane on the difference graph */
+  showEquality: boolean;
   flatAt: 'zero' | 'mean';
   wireframe: boolean;
   scaleGradient: boolean;
@@ -16,6 +18,7 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   surface: 'mesh',
   showProbePoints: true,
   showFlat: true,
+  showEquality: true,
   flatAt: 'zero',
   wireframe: true,
   scaleGradient: true,
