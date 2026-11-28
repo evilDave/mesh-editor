@@ -1,20 +1,52 @@
 import { useRef } from 'react';
 import { formatTimestamp, meshKey, type LoadedFile } from '../lib/library';
 import { COMPARE_ROLES, type CompareRole, type RoleKeys } from '../lib/compare';
-import { tintStyle } from './RoleTag';
+import { multiTintStyle, tintStyle } from './RoleTag';
 
 interface Props {
   files: LoadedFile[];
   selectedKey: string | null;
   roles: RoleKeys;
+  multi: string[];
+  averaging: boolean;
   onSelect: (key: string) => void;
   onToggleRole: (role: CompareRole, key: string) => void;
+  onToggleMulti: (key: string) => void;
+  onSetAveraging: (averaging: boolean) => void;
   onOpenFiles: (files: File[]) => void;
   onRemoveFile: (fileId: string) => void;
 }
 
-export function MeshLibrary({ files, selectedKey, roles, onSelect, onToggleRole, onOpenFiles, onRemoveFile }: Props) {
+export function MeshLibrary({
+  files,
+  selectedKey,
+  roles,
+  multi,
+  averaging,
+  onSelect,
+  onToggleRole,
+  onToggleMulti,
+  onSetAveraging,
+  onOpenFiles,
+  onRemoveFile,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const canAdd = Boolean(roles.a && roles.b);
+
+  const plusButton = (key: string) => {
+    const included = multi.includes(key);
+    return (
+      <button
+        type="button"
+        className={included ? 'role-button active' : 'role-button'}
+        style={multiTintStyle(!included || key === multi[multi.length - 1])}
+        title={included ? 'Remove from the average' : 'Add to the average'}
+        onClick={() => onToggleMulti(key)}
+      >
+        +
+      </button>
+    );
+  };
 
   return (
     <section className="panel">
@@ -38,6 +70,17 @@ export function MeshLibrary({ files, selectedKey, roles, onSelect, onToggleRole,
         <p className="hint">Drop a Klipper printer.cfg anywhere in the window, or use “Open file…”.</p>
       )}
 
+      {files.length > 0 && (
+        <div className="segmented compare-mode">
+          <button type="button" className={averaging ? '' : 'active'} onClick={() => onSetAveraging(false)}>
+            Difference
+          </button>
+          <button type="button" className={averaging ? 'active' : ''} onClick={() => onSetAveraging(true)}>
+            Average
+          </button>
+        </div>
+      )}
+
       {files.map((file) => (
         <div key={file.id} className="file-group">
           <div className="file-heading">
@@ -59,7 +102,8 @@ export function MeshLibrary({ files, selectedKey, roles, onSelect, onToggleRole,
               const key = meshKey(file.id, mesh.name);
               return (
                 <li key={key} className="mesh-row">
-                  {COMPARE_ROLES.map((role) => (
+                  {averaging && plusButton(key)}
+                  {!averaging && COMPARE_ROLES.map((role) => (
                     <button
                       key={role}
                       type="button"
@@ -71,6 +115,8 @@ export function MeshLibrary({ files, selectedKey, roles, onSelect, onToggleRole,
                       {role.toUpperCase()}
                     </button>
                   ))}
+                  {!averaging && canAdd &&
+                    (key === roles.a || key === roles.b ? <span className="role-spacer" /> : plusButton(key))}
                   <button
                     type="button"
                     className={key === selectedKey ? 'mesh-item selected' : 'mesh-item'}

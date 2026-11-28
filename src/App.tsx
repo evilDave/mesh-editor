@@ -12,16 +12,30 @@ import {
 import { interpolatedGrid, nearestGridPoint, probedGrid, type MeshGrid } from './lib/interpolate';
 import { computeStats, type PointValue } from './lib/meshStats';
 import { colourRangeFor } from './lib/colourMap';
-import { COMPARE_ROLES, compareMeshes, comparisonAt, toggleRole, type CompareRole, type RoleKeys } from './lib/compare';
+import {
+  COMPARE_ROLES,
+  averageAt,
+  averageMeshes,
+  compareMeshes,
+  comparisonAt,
+  deviationFrom,
+  probedAgainst,
+  setAveraging,
+  toggleMulti,
+  toggleRole,
+  type CompareRole,
+  type CompareSelection,
+  type RoleKeys,
+} from './lib/compare';
 import { DEFAULT_VIEW_OPTIONS, type ViewOptions } from './viewOptions';
 import { MeshLibrary } from './components/MeshLibrary';
 import { DisplayOptions } from './components/DisplayOptions';
 import { MeshInfo } from './components/MeshInfo';
-import { ComparisonInfo } from './components/ComparisonInfo';
-import { MeshScene, type Ghost } from './components/MeshScene';
+import { ComparisonInfo, MultiComparisonInfo } from './components/ComparisonInfo';
+import { MeshScene, type AverageMesh, type Ghost, type MultiGhost } from './components/MeshScene';
 import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
-import { RoleTag } from './components/RoleTag';
+import { PlusTag, RoleTag } from './components/RoleTag';
 
 interface ServedFile {
   name: string;
@@ -108,23 +122,30 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [viewResets, setViewResets] = useState(0);
   const [roles, setRoles] = useState<RoleKeys>({ a: null, b: null });
+  const [multi, setMulti] = useState<string[]>([]);
+  const [averaging, setAveragingMode] = useState(false);
   const rolesRef = useRef(roles);
+  const multiRef = useRef(multi);
   useEffect(() => {
     rolesRef.current = roles;
-  }, [roles]);
+    multiRef.current = multi;
+  }, [roles, multi]);
+  const comparing = hasRoles(roles) || multi.length > 0;
 
   // New files never steal the current selection or interrupt a comparison; their meshes are just added to the list
   const addFiles = useCallback((loaded: LoadedFile[]) => {
     setFiles((previous) => [...previous, ...loaded]);
     setSelectedKey(
-      (previous) => previous ?? (hasRoles(rolesRef.current) ? null : loaded.map(preferredMesh).find(Boolean) ?? null),
+      (previous) =>
+        previous ??
+        (hasRoles(rolesRef.current) || multiRef.current.length ? null : loaded.map(preferredMesh).find(Boolean) ?? null),
     );
   }, []);
 
   // Clicking the shown mesh again only hides it while A or B remain to look at; A and B only ever appear as ghosts
   const selectMesh = (key: string) => {
-    if (key === roles.a || key === roles.b) return;
-    setSelectedKey((previous) => (previous === key && hasRoles(roles) ? null : key));
+    if (key === roles.a || key === roles.b || multi.includes(key)) return;
+    setSelectedKey((previous) => (previous === key && comparing ? null : key));
   };
 
   const assignRole = (role: CompareRole, key: string) => {
@@ -132,6 +153,20 @@ export function App() {
     setRoles(next);
     if (selectedKey === key && next[role] === key) setSelectedKey(null);
   };
+
+  const applySelection = (next: CompareSelection) => {
+    setRoles(next.roles);
+    setMulti(next.multi);
+    setAveragingMode(next.averaging);
+  };
+
+  const toggleMultiMesh = (key: string) => {
+    const next = toggleMulti({ roles, multi, averaging }, key);
+    applySelection(next);
+    if (selectedKey === key && [next.roles.a, next.roles.b, ...next.multi].includes(key)) setSelectedKey(null);
+  };
+
+  const switchAveraging = (on: boolean) => applySelection(setAveraging({ roles, multi, averaging }, on));
 
   const openFiles = useCallback(
     (list: File[], source: FileSource) => {
@@ -164,10 +199,13 @@ export function App() {
     const remaining = files.filter((f) => f.id !== fileId);
     const ownedByFile = (key: string | null) => Boolean(key?.startsWith(`${fileId}::`));
     const remainingRoles: RoleKeys = { a: ownedByFile(roles.a) ? null : roles.a, b: ownedByFile(roles.b) ? null : roles.b };
+    const remainingMulti = multi.filter((key) => !ownedByFile(key));
     setFiles(remaining);
-    setRoles(remainingRoles);
+    applySelection({ roles: remainingRoles, multi: remainingMulti, averaging: averaging && remainingMulti.length > 0 });
     if (ownedByFile(selectedKey)) {
-      setSelectedKey(hasRoles(remainingRoles) ? null : remaining.map(preferredMesh).find(Boolean) ?? null);
+      setSelectedKey(
+        hasRoles(remainingRoles) || remainingMulti.length ? null : remaining.map(preferredMesh).find(Boolean) ?? null,
+      );
     }
   };
 
@@ -181,9 +219,58 @@ export function App() {
   const gridsA = useMeshGrids(aEntry, options.surface);
   const gridsB = useMeshGrids(bEntry, options.surface);
 
+  const multiEntries = useMemo(() => multi.flatMap((key) => meshes.filter((m) => m.key === key)), [meshes, multi]);
+  const latestEntry = multiEntries[multiEntries.length - 1] ?? null;
+  const gridsLatest = useMeshGrids(latestEntry, options.surface);
+  const multiGrids = useMemo(
+    () => multiEntries.map((m) => ({ probed: probedGrid(m.profile), interpolated: interpolatedGrid(m.profile) })),
+    [multiEntries],
+  );
+  const multiSurfaces = useMemo(
+    () => multiGrids.map((g) => (options.surface === 'mesh' ? g.interpolated : g.probed)),
+    [multiGrids, options.surface],
+  );
+  const averaged = useMemo(() => {
+    if (!multiGrids.length) return null;
+    const avgProbed = averageMeshes(multiGrids.map((g) => g.probed));
+    return { probed: avgProbed, surface: options.surface === 'mesh' ? averageMeshes(multiSurfaces) : avgProbed };
+  }, [multiGrids, multiSurfaces, options.surface]);
+  const averageStats = useMemo(() => (averaged ? computeStats(averaged.surface) : null), [averaged]);
+  const average: AverageMesh | null = useMemo(
+    () =>
+      averaged && averageStats
+        ? { ...averaged, colourRange: colourRangeFor(averageStats, options.scaleGradient), zRange: zExtent([averaged.surface]) }
+        : null,
+    [averaged, averageStats, options.scaleGradient],
+  );
+  const deviations = useMemo(
+    () => (averaged ? multiSurfaces.map((grid) => computeStats(deviationFrom(grid, averaged.surface))) : []),
+    [averaged, multiSurfaces],
+  );
+  const pull = useMemo(() => {
+    if (multiSurfaces.length < 2 || !gridsLatest.probed) return null;
+    const probedPull = probedAgainst(gridsLatest.probed, averageMeshes(multiSurfaces.slice(0, -1)));
+    return { probed: probedPull, range: colourRangeFor(computeStats(probedPull.diff), false) };
+  }, [multiSurfaces, gridsLatest.probed]);
+  const partial = Boolean(
+    averaged &&
+    multiSurfaces.some(
+      (g) =>
+        g.minX !== averaged.surface.minX ||
+        g.maxX !== averaged.surface.maxX ||
+        g.minY !== averaged.surface.minY ||
+        g.maxY !== averaged.surface.maxY,
+    ),
+  );
+  const multiGhosts: MultiGhost[] = multiEntries.map((m, index) => ({
+    key: m.key,
+    grid: multiSurfaces[index],
+    latest: index === multiEntries.length - 1,
+  }));
+
   // The shown mesh drives the bed, stats and colour scale; failing that, whichever comparison mesh is present
-  const primary = entry ?? aEntry ?? bEntry;
-  const { probed, surface } = entry ? selected : aEntry ? gridsA : gridsB;
+  const primary = entry ?? aEntry ?? bEntry ?? latestEntry;
+  const { probed, surface } = entry ? selected : aEntry ? gridsA : bEntry ? gridsB : gridsLatest;
 
   const machine = useMemo(() => (primary ? resolveMachine(primary, files) : null), [primary, files]);
   const probedStats = useMemo(() => (probed ? computeStats(probed) : null), [probed]);
@@ -211,12 +298,14 @@ export function App() {
   const flatZ = options.flatAt === 'mean' && probedStats ? probedStats.mean : 0;
   const bedKey = machine ? `${machine.bed.minX},${machine.bed.maxX},${machine.bed.minY},${machine.bed.maxY}` : '';
 
-  // In 2D a comparison replaces the height map with the difference map
+  // In 2D a comparison replaces the height map with the difference map, and averaging with the average's height map
   const showDiffMap = options.view === '2d' && Boolean(comparison && diffRange);
-  const heightSurface = options.view === '3d' ? (entry ? selected.surface : null) : showDiffMap ? null : surface;
+  const showAverageMap = options.view === '2d' && Boolean(average);
+  const heightSurface = options.view === '3d' ? (entry ? selected.surface : null) : showDiffMap || showAverageMap ? null : surface;
   const readout = hover && {
     z: heightSurface ? nearestPointZ(heightSurface, hover.x, hover.y) : null,
     compared: comparison ? comparisonAt(comparison, hover.x, hover.y) : null,
+    averaged: average ? averageAt(average.surface, gridsLatest.surface, hover.x, hover.y) : null,
   };
 
   return (
@@ -227,8 +316,12 @@ export function App() {
           files={files}
           selectedKey={selectedKey}
           roles={roles}
+          multi={multi}
+          averaging={averaging}
           onSelect={selectMesh}
           onToggleRole={assignRole}
+          onToggleMulti={toggleMultiMesh}
+          onSetAveraging={switchAveraging}
           onOpenFiles={(list) => openFiles(list, 'opened')}
           onRemoveFile={removeFile}
         />
@@ -237,8 +330,12 @@ export function App() {
           onChange={setOptions}
           hasProbeArea={Boolean(probeArea)}
           hasComparison={Boolean(comparison)}
+          hasAverage={Boolean(average)}
         />
         {hasRoles(roles) && <ComparisonInfo a={aEntry} b={bEntry} comparison={comparison} stats={diffStats} />}
+        {multi.length > 0 && (
+          <MultiComparisonInfo entries={multiEntries} deviations={deviations} area={averaged?.surface ?? null} partial={partial} />
+        )}
         {ready && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />}
       </aside>
 
@@ -284,28 +381,34 @@ export function App() {
                 bed={machine.bed}
                 probeArea={probeArea}
                 flatZ={flatZ}
-                zRange={zExtent([entry ? selected.surface : null, gridsA.surface, gridsB.surface])}
+                zRange={zExtent([entry ? selected.surface : null, gridsA.surface, gridsB.surface, ...multiSurfaces])}
                 diffZRange={comparison ? zExtent([comparison.surface.diff]) : null}
+                multiGhosts={multiGhosts}
+                average={average}
+                pull={pull}
                 options={options}
                 onHover={setHover}
               />
             ) : (
               <Heatmap2D
-                surface={showDiffMap && comparison ? comparison.surface.diff : surface}
-                probed={showDiffMap && comparison ? comparison.probed.diff : probed}
+                surface={showDiffMap && comparison ? comparison.surface.diff : showAverageMap && average ? average.surface : surface}
+                probed={showDiffMap && comparison ? comparison.probed.diff : showAverageMap && average ? average.probed : probed}
                 bed={machine.bed}
                 probeArea={probeArea}
-                colourRange={showDiffMap && diffRange ? diffRange : colourRange}
+                colourRange={showDiffMap && diffRange ? diffRange : showAverageMap && average ? average.colourRange : colourRange}
                 options={options}
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
+                multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
                 onHover={setHover}
               />
             )}
             <div className="legends">
-              {heightSurface && <ColourLegend range={colourRange} title={comparison ? 'Height' : undefined} />}
+              {heightSurface && <ColourLegend range={colourRange} title={comparison || average ? 'Height' : undefined} />}
               {comparison && diffRange && (options.view === '3d' || showDiffMap) && (
                 <ColourLegend range={diffRange} title="Δ B − A" />
               )}
+              {average && <ColourLegend range={average.colourRange} title="Average" />}
+              {pull && options.view === '3d' && <ColourLegend range={pull.range} title="Δ newest − others" />}
             </div>
             {hasRoles(roles) && (
               <div className="compare-key">
@@ -321,7 +424,16 @@ export function App() {
                 })}
               </div>
             )}
-            {hover && readout && (readout.z !== null || readout.compared) && (
+            {multi.length > 0 && (
+              <div className="compare-key">
+                {multiEntries.map((m, index) => (
+                  <div key={m.key}>
+                    <PlusTag latest={index === multiEntries.length - 1} /> {m.profile.name} <span className="note">· {m.file.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {hover && readout && (readout.z !== null || readout.compared || readout.averaged) && (
               <div className="readout">
                 X {hover.x.toFixed(1)} · Y {hover.y.toFixed(1)}
                 {readout.z !== null && (
@@ -340,15 +452,31 @@ export function App() {
                     <strong>Δ {signed(readout.compared.diff, 4)} mm</strong>
                   </>
                 )}
+                {readout.averaged && (
+                  <>
+                    {' · '}
+                    <strong>Avg {readout.averaged.average.toFixed(4)} mm</strong>
+                    {readout.averaged.latest !== null && readout.averaged.diff !== null && (
+                      <>
+                        {' · '}
+                        <PlusTag latest /> {readout.averaged.latest.toFixed(4)}
+                        {' · '}
+                        <strong>Δ {signed(readout.averaged.diff, 4)} mm</strong>
+                      </>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
         ) : (
           <div className="empty">
             <p>
-              {files.length
-                ? 'Select a mesh from the list, or use A and B to compare two.'
-                : 'Drop a Klipper printer.cfg here to visualise its bed meshes.'}
+              {files.length && averaging
+                ? 'Use + to add meshes to the average.'
+                : files.length
+                  ? 'Select a mesh from the list, or use A and B to compare two, then + to average more.'
+                  : 'Drop a Klipper printer.cfg here to visualise its bed meshes.'}
             </p>
           </div>
         )}

@@ -5,9 +5,10 @@ interface Props {
   onChange: (options: ViewOptions) => void;
   hasProbeArea: boolean;
   hasComparison: boolean;
+  hasAverage?: boolean;
 }
 
-export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison }: Props) {
+export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison, hasAverage = false }: Props) {
   const set = <K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) => onChange({ ...options, [key]: value });
 
   const toggle = (key: keyof ViewOptions, label: string, disabled = false) => (
@@ -44,7 +45,7 @@ export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison 
         {toggle('showFlat', 'Flat plane')}
         {toggle('showMeshBounds', 'Mesh area')}
         {toggle('showProbeArea', 'Probe reachable area', !hasProbeArea)}
-        {toggle('showEquality', 'Plane of equality', !hasComparison)}
+        {toggle('showEquality', hasAverage ? 'Zero plane' : 'Plane of equality', !hasComparison && !hasAverage)}
       </div>
 
       <label className="field">

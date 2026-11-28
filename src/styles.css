@@ -193,6 +193,15 @@ button:hover {
   border-color: var(--tint);
 }
 
+.compare-mode {
+  margin-bottom: 8px;
+}
+
+.role-spacer {
+  flex: none;
+  width: 22px;
+}
+
 .role-tag {
   display: inline-block;
   min-width: 16px;
@@ -282,6 +291,10 @@ button:hover {
 .info dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.info-row {
+  display: contents;
 }
 
 .viewport {

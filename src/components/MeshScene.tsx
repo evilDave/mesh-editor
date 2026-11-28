@@ -6,9 +6,9 @@ import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolat
 import { colourForValue, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
-import { ROLE_TINT, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
+import { MULTI_TINT, ROLE_TINT, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
 import type { ViewOptions } from '../viewOptions';
-import { RoleTag } from './RoleTag';
+import { PlusTag, RoleTag } from './RoleTag';
 
 // Bed coordinates are X/Y with Z up, matching the printer
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -16,6 +16,19 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 export interface Ghost {
   role: CompareRole;
   grid: MeshGrid;
+}
+
+export interface MultiGhost {
+  key: string;
+  grid: MeshGrid;
+  latest: boolean;
+}
+
+export interface AverageMesh {
+  surface: MeshGrid;
+  probed: MeshGrid;
+  colourRange: ColourRange;
+  zRange: { min: number; max: number };
 }
 
 export interface SceneProps {
@@ -33,6 +46,12 @@ export interface SceneProps {
   /** Extent of everything plotted against height: the shown mesh and the ghosts */
   zRange: { min: number; max: number };
   diffZRange: { min: number; max: number } | null;
+  /** Meshes being averaged, drawn as ghosts with the most recently added one highlighted */
+  multiGhosts?: MultiGhost[];
+  /** Stacked above the height graph in place of a difference graph */
+  average?: AverageMesh | null;
+  /** Newest averaged mesh against the average of the others, showing which way it pulls the average */
+  pull?: { probed: GridSet; range: ColourRange } | null;
   options: ViewOptions;
   onHover: (point: PointValue | null) => void;
 }
@@ -173,6 +192,14 @@ function GhostTag({ ghost, zScale }: { ghost: Ghost; zScale: number }) {
   return (
     <Html position={[gridX(grid, column), grid.minY, z]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
       <RoleTag role={role} />
+    </Html>
+  );
+}
+
+function LatestTag({ grid, zScale }: { grid: MeshGrid; zScale: number }) {
+  return (
+    <Html position={[grid.minX, grid.minY, grid.values[0][0] * zScale + TAG_LIFT_MM]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+      <PlusTag latest />
     </Html>
   );
 }
@@ -327,16 +354,21 @@ export function MeshScene({
   flatZ,
   zRange,
   diffZRange,
+  multiGhosts = [],
+  average = null,
+  pull = null,
   options,
   onHover,
 }: SceneProps) {
   const { zScale } = options;
   const stacked = Boolean(comparison && diffRange && diffZRange);
-  // When stacked, the height graph drops to sit just below the difference graph, which keeps its own zero
-  const heightShift = stacked && diffZRange ? Math.min(0, (diffZRange.min - zRange.max) * zScale - STACK_GAP_MM) : 0;
+  const topZRange = stacked ? diffZRange : average ? average.zRange : null;
+  // When stacked, the height graph drops to sit just below the difference or average graph, which keeps its own zero
+  const heightShift = topZRange ? Math.min(0, (topZRange.min - zRange.max) * zScale - STACK_GAP_MM) : 0;
   const baseZ = Math.min(zRange.min, 0) * zScale + heightShift - BED_GAP_MM;
   const zAxes: ZAxis[] = [{ range: zRange, shift: heightShift, title: 'Z (mm)' }];
   if (stacked && diffZRange) zAxes.push({ range: diffZRange, shift: 0, title: 'Δ B − A (mm)' });
+  if (!stacked && average) zAxes.push({ range: average.zRange, shift: 0, title: 'Average (mm)' });
   const centre: [number, number, number] = [(bed.minX + bed.maxX) / 2, (bed.minY + bed.maxY) / 2, 0];
   const size = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY);
 
@@ -368,10 +400,29 @@ export function MeshScene({
             <GhostTag ghost={ghost} zScale={zScale} />
           </group>
         ))}
+        {multiGhosts.map((ghost) => (
+          <group key={ghost.key}>
+            <Surface
+              grid={ghost.grid}
+              zScale={zScale}
+              wireframe={options.wireframe}
+              tint={ghost.latest ? MULTI_TINT.latest : MULTI_TINT.other}
+            />
+            {ghost.latest && <LatestTag grid={ghost.grid} zScale={zScale} />}
+          </group>
+        ))}
+        {pull && <DiffLinks probed={pull.probed} zScale={zScale} range={pull.range} />}
       </group>
 
       {comparison && diffRange && (
         <Surface grid={comparison.surface.diff} zScale={zScale} colourRange={diffRange} wireframe={options.wireframe} onHover={onHover} />
+      )}
+      {!stacked && average && (
+        <>
+          <Surface grid={average.surface} zScale={zScale} colourRange={average.colourRange} wireframe={options.wireframe} onHover={onHover} />
+          {options.showProbePoints && <ProbePoints grid={average.probed} zScale={zScale} />}
+          {options.showEquality && <FlatPlane area={average.surface} z={0} colour={EQUALITY_COLOUR} />}
+        </>
       )}
       {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
 

@@ -3,12 +3,17 @@ import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolat
 import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
-import { ROLE_TINT, type CompareRole } from '../lib/compare';
+import { MULTI_TINT, ROLE_TINT, type CompareRole } from '../lib/compare';
 import type { ViewOptions } from '../viewOptions';
 
 export interface RoleOutline {
   role: CompareRole;
   rect: Rect;
+}
+
+export interface MultiOutline {
+  rect: Rect;
+  latest: boolean;
 }
 
 interface Props {
@@ -19,6 +24,7 @@ interface Props {
   colourRange: ColourRange;
   options: ViewOptions;
   outlines?: RoleOutline[];
+  multiOutlines?: MultiOutline[];
   onHover: (point: PointValue | null) => void;
 }
 
@@ -46,7 +52,7 @@ function computeLayout(bed: Rect, width: number, height: number): Layout {
   };
 }
 
-export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], onHover }: Props) {
+export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], multiOutlines = [], onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -132,6 +138,21 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
       ctx.fillStyle = '#111';
       ctx.textAlign = 'center';
       ctx.fillText(label, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
+    }
+
+    for (const { rect, latest } of multiOutlines) {
+      const tint = latest ? MULTI_TINT.latest : MULTI_TINT.other;
+      strokeRect(rect, tint, [5, 3]);
+      if (!latest) continue;
+      const tagW = 16;
+      const tagH = 15;
+      const tagX = px(rect.minX);
+      const tagY = py(rect.maxY) - tagH - 3;
+      ctx.fillStyle = tint;
+      ctx.fillRect(tagX, tagY, tagW, tagH);
+      ctx.fillStyle = '#111';
+      ctx.textAlign = 'center';
+      ctx.fillText('+', tagX + tagW / 2, tagY + tagH / 2 + 0.5);
     }
 
     const probedCellPx = (probed.xCount > 1 ? (probed.maxX - probed.minX) / (probed.xCount - 1) : 0) * layout.scale;

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseKlipperConfig } from './klipperConfig';
 import { interpolatedGrid, probedGrid, type MeshGrid } from './interpolate';
-import { compareMeshes, overlapArea, sampleGrid, toggleRole } from './compare';
+import { averageAt, averageMeshes, compareMeshes, deviationFrom, overlapArea, probedAgainst, sampleGrid, setAveraging, toggleMulti, toggleRole } from './compare';
 
 const sample = readFileSync(new URL('../../samples/printer.cfg', import.meta.url), 'utf8');
 
@@ -27,6 +27,85 @@ describe('toggleRole', () => {
 
   it('moves a mesh to the other role rather than holding both', () => {
     expect(toggleRole({ a: 'm1', b: 'm2' }, 'b', 'm1')).toEqual({ a: null, b: 'm1' });
+  });
+});
+
+describe('toggleMulti', () => {
+  const pair = { roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false };
+
+  it('starts averaging when a third mesh joins an A/B pair', () => {
+    expect(toggleMulti(pair, 'm3')).toEqual({ roles: { a: null, b: null }, multi: ['m1', 'm2', 'm3'], averaging: true });
+  });
+
+  it('adds and removes meshes while averaging', () => {
+    const three = toggleMulti(pair, 'm3');
+    expect(toggleMulti(three, 'm4').multi).toEqual(['m1', 'm2', 'm3', 'm4']);
+    expect(toggleMulti(toggleMulti(three, 'm4'), 'm2').multi).toEqual(['m1', 'm3', 'm4']);
+  });
+
+  it('keeps averaging down to one mesh and stops once none remain', () => {
+    const one = toggleMulti(toggleMulti(toggleMulti(pair, 'm3'), 'm1'), 'm2');
+    expect(one).toEqual({ roles: { a: null, b: null }, multi: ['m3'], averaging: true });
+    expect(toggleMulti(one, 'm3')).toEqual({ roles: { a: null, b: null }, multi: [], averaging: false });
+  });
+
+  it('builds an average from nothing', () => {
+    const empty = setAveraging({ roles: { a: null, b: null }, multi: [], averaging: false }, true);
+    expect(empty.averaging).toBe(true);
+    expect(toggleMulti(empty, 'm1')).toEqual({ roles: { a: null, b: null }, multi: ['m1'], averaging: true });
+  });
+});
+
+describe('setAveraging', () => {
+  it('averages whichever of A and B are chosen, A first', () => {
+    expect(setAveraging({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m1', 'm2']);
+    expect(setAveraging({ roles: { a: null, b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m2']);
+  });
+
+  it('returns the first two averaged meshes to A and B', () => {
+    const averaging = { roles: { a: null, b: null }, multi: ['m1', 'm2', 'm3'], averaging: true };
+    expect(setAveraging(averaging, false)).toEqual({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false });
+  });
+});
+
+describe('averageMeshes', () => {
+  it('averages identical layouts point for point', () => {
+    const rect = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
+    const meshes = [0, 0.03, 0.06].map((offset) => plane(rect, 5, (x) => x * 0.001 + offset));
+    const average = averageMeshes(meshes);
+    expect(average.xCount).toBe(5);
+    expect(average.values[2][4]).toBeCloseTo(0.1 + 0.03, 10);
+    deviationFrom(meshes[2], average).values.flat().forEach((d) => expect(d).toBeCloseTo(0.03, 10));
+  });
+
+  it('covers the union, averaging only the meshes present at each point', () => {
+    const a = plane({ minX: 0, maxX: 100, minY: 0, maxY: 100 }, 5, () => 0);
+    const b = plane({ minX: 50, maxX: 150, minY: 0, maxY: 100 }, 5, () => 0.2);
+    const c = plane({ minX: 0, maxX: 150, minY: 0, maxY: 100 }, 7, () => 0.1);
+    const average = averageMeshes([a, b, c]);
+    expect(average).toMatchObject({ minX: 0, maxX: 150, minY: 0, maxY: 100, xCount: 7 });
+    expect(averageAt(average, b, 0, 50)).toEqual({ average: 0.05, latest: null, diff: null });
+    expect(averageAt(average, b, 75, 50)?.average).toBeCloseTo(0.1, 10);
+    expect(averageAt(average, b, 150, 50)?.diff).toBeCloseTo(0.05, 10);
+  });
+
+  it('measures probe points against a reference surface', () => {
+    const rect = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
+    const reference = plane(rect, 5, (x) => x * 0.001);
+    const probed = plane(rect, 3, (x) => x * 0.001 + 0.02);
+    const pull = probedAgainst(probed, reference);
+    expect(pull.diff.xCount).toBe(3);
+    pull.diff.values.flat().forEach((d) => expect(d).toBeCloseTo(0.02, 10));
+    expect(pull.b.values).toEqual(probed.values);
+  });
+
+  it('fills corners no mesh reaches from the closest mesh', () => {
+    const a = plane({ minX: 0, maxX: 50, minY: 0, maxY: 50 }, 3, () => 0.1);
+    const b = plane({ minX: 50, maxX: 100, minY: 50, maxY: 100 }, 3, () => 0.3);
+    const average = averageMeshes([a, b]);
+    expect(average.values[0][average.xCount - 1]).toBeCloseTo(0.1, 10);
+    expect(average.values[average.yCount - 1][0]).toBeCloseTo(0.1, 10);
+    expect(average.values.flat().every(Number.isFinite)).toBe(true);
   });
 });
 

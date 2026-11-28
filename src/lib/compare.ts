@@ -7,7 +7,16 @@ export const COMPARE_ROLES: CompareRole[] = ['a', 'b'];
 
 export const ROLE_TINT: Record<CompareRole, string> = { a: '#22d3ee', b: '#f472b6' };
 
+export const MULTI_TINT = { latest: ROLE_TINT.a, other: '#9ca3af' };
+
 export type RoleKeys = Record<CompareRole, string | null>;
+
+export interface CompareSelection {
+  roles: RoleKeys;
+  /** Meshes being averaged, in the order they were added; empty unless averaging */
+  multi: string[];
+  averaging: boolean;
+}
 
 export interface GridSet {
   a: MeshGrid;
@@ -30,6 +39,22 @@ export function toggleRole(roles: RoleKeys, role: CompareRole, key: string): Rol
   if (roles[role] === key) return { ...roles, [role]: null };
   const other: CompareRole = role === 'a' ? 'b' : 'a';
   return { [role]: key, [other]: roles[other] === key ? null : roles[other] } as RoleKeys;
+}
+
+const roleKeys = (roles: RoleKeys) => [roles.a, roles.b].filter((k): k is string => Boolean(k));
+
+/** Averaging starts from A then B; returning to A/B keeps the first two averaged meshes */
+export function setAveraging(selection: CompareSelection, averaging: boolean): CompareSelection {
+  if (averaging === selection.averaging) return selection;
+  if (averaging) return { roles: { a: null, b: null }, multi: roleKeys(selection.roles), averaging };
+  return { roles: { a: selection.multi[0] ?? null, b: selection.multi[1] ?? null }, multi: [], averaging };
+}
+
+/** Choosing a third mesh for A/B starts averaging, which carries on until no meshes remain */
+export function toggleMulti(selection: CompareSelection, key: string): CompareSelection {
+  const current = selection.averaging ? selection.multi : roleKeys(selection.roles);
+  const multi = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
+  return { roles: { a: null, b: null }, multi, averaging: multi.length > 0 };
 }
 
 export function overlapArea(a: Rect, b: Rect): Rect | null {
@@ -135,4 +160,70 @@ export function comparisonAt(comparison: MeshComparison, x: number, y: number) {
   if (x < area.minX || x > area.maxX || y < area.minY || y > area.maxY) return null;
   const { row, column, z } = nearestGridPoint(surface.diff, x, y);
   return { a: surface.a.values[row][column], b: surface.b.values[row][column], diff: z };
+}
+
+export function unionArea(rects: Rect[]): Rect {
+  return {
+    minX: Math.min(...rects.map((r) => r.minX)),
+    maxX: Math.max(...rects.map((r) => r.maxX)),
+    minY: Math.min(...rects.map((r) => r.minY)),
+    maxY: Math.max(...rects.map((r) => r.maxY)),
+  };
+}
+
+function covers(grid: MeshGrid, x: number, y: number): boolean {
+  const tx = (grid.maxX - grid.minX) * 1e-6;
+  const ty = (grid.maxY - grid.minY) * 1e-6;
+  return x >= grid.minX - tx && x <= grid.maxX + tx && y >= grid.minY - ty && y <= grid.maxY + ty;
+}
+
+function distanceTo(grid: MeshGrid, x: number, y: number): number {
+  return Math.hypot(Math.max(grid.minX - x, 0, x - grid.maxX), Math.max(grid.minY - y, 0, y - grid.maxY));
+}
+
+/** Mean of the meshes covering each point, over the area any of them covers, at the first mesh's resolution */
+export function averageMeshes(grids: MeshGrid[]): MeshGrid {
+  const [first] = grids;
+  const area = unionArea(grids);
+  const xCount = resampledCount(area.maxX - area.minX, first.minX, first.maxX, first.xCount);
+  const yCount = resampledCount(area.maxY - area.minY, first.minY, first.maxY, first.yCount);
+  const average: MeshGrid = { ...area, xCount, yCount, values: [] };
+  for (let j = 0; j < yCount; j++) {
+    const row: number[] = [];
+    for (let i = 0; i < xCount; i++) {
+      const x = gridX(average, i);
+      const y = gridY(average, j);
+      const covering = grids.filter((grid) => covers(grid, x, y));
+      // Corners of the bounding area that no mesh reaches borrow from the closest mesh
+      const sources = covering.length
+        ? covering
+        : [grids.reduce((best, grid) => (distanceTo(grid, x, y) < distanceTo(best, x, y) ? grid : best))];
+      row.push(sources.reduce((sum, grid) => sum + sampleGrid(grid, x, y), 0) / sources.length);
+    }
+    average.values.push(row);
+  }
+  return average;
+}
+
+/** A reference surface sampled at each probe point as a, against the probed heights as b */
+export function probedAgainst(probed: MeshGrid, reference: MeshGrid): GridSet {
+  return gridSet(probed, probed.xCount, probed.yCount, (i, j) => [
+    sampleGrid(reference, gridX(probed, i), gridY(probed, j)),
+    probed.values[j][i],
+  ]);
+}
+
+/** grid − average at each of the grid's own points */
+export function deviationFrom(grid: MeshGrid, average: MeshGrid): MeshGrid {
+  return {
+    ...grid,
+    values: grid.values.map((row, j) => row.map((z, i) => z - sampleGrid(average, gridX(grid, i), gridY(grid, j)))),
+  };
+}
+
+export function averageAt(average: MeshGrid, latest: MeshGrid | null, x: number, y: number) {
+  if (!covers(average, x, y)) return null;
+  const point = nearestGridPoint(average, x, y);
+  const value = latest && covers(latest, point.x, point.y) ? sampleGrid(latest, point.x, point.y) : null;
+  return { average: point.z, latest: value, diff: value === null ? null : value - point.z };
 }
