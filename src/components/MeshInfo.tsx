@@ -1,0 +1,83 @@
+import { effectiveAlgorithm } from '../lib/interpolate';
+import { formatTimestamp, type MeshEntry, type ResolvedMachine } from '../lib/library';
+import type { Rect } from '../lib/klipperConfig';
+import type { MeshStats } from '../lib/meshStats';
+
+interface Props {
+  entry: MeshEntry;
+  stats: MeshStats;
+  machine: ResolvedMachine;
+  probeArea: Rect | null;
+}
+
+const mm = (value: number, digits = 3) => `${value.toFixed(digits)} mm`;
+const coord = (x: number, y: number) => `(${x.toFixed(1)}, ${y.toFixed(1)})`;
+const rect = (r: Rect) => `${coord(r.minX, r.minY)} – ${coord(r.maxX, r.maxY)}`;
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+function sourceNote(source: ResolvedMachine['bedSource'], fileName?: string) {
+  if (source === 'fallback file') return <span className="note"> from {fileName}</span>;
+  if (source === 'mesh bounds') return <span className="note"> (mesh bounds; no stepper limits found)</span>;
+  return null;
+}
+
+export function MeshInfo({ entry, stats, machine, probeArea }: Props) {
+  const { profile, file } = entry;
+  const algorithm = effectiveAlgorithm(profile);
+
+  return (
+    <section className="panel">
+      <header className="panel-header">
+        <h2>{profile.name}</h2>
+      </header>
+      <dl className="info">
+        <Row label="File">{file.name}</Row>
+        <Row label="Modified">{formatTimestamp(file.lastModified)}</Row>
+        <Row label="Probe count">{profile.xCount} × {profile.yCount}</Row>
+        <Row label="Interpolation">
+          {algorithm}
+          {algorithm !== profile.algo && <span className="note"> (configured {profile.algo})</span>}
+          , pps {profile.xPps},{profile.yPps}, tension {profile.tension}
+        </Row>
+        <Row label="Mesh area">{rect(profile)}</Row>
+      </dl>
+
+      <h3>Probed heights</h3>
+      <dl className="info">
+        <Row label="Max">{mm(stats.max.z)} at {coord(stats.max.x, stats.max.y)}</Row>
+        <Row label="Min">{mm(stats.min.z)} at {coord(stats.min.x, stats.min.y)}</Row>
+        <Row label="Range">{mm(stats.range)}</Row>
+        <Row label="Mean offset">{mm(stats.mean)}</Row>
+        <Row label="Median offset">{mm(stats.median)}</Row>
+      </dl>
+
+      <h3>Machine</h3>
+      <dl className="info">
+        <Row label="Bed">
+          {rect(machine.bed)}
+          {sourceNote(machine.bedSource, machine.bedFrom?.name)}
+        </Row>
+        {machine.probe ? (
+          <>
+            <Row label="Probe offset">
+              X {machine.probe.xOffset}, Y {machine.probe.yOffset}
+              <span className="note"> [{machine.probe.section}]</span>
+              {sourceNote(machine.probeSource, machine.probeFrom?.name)}
+            </Row>
+            {probeArea && <Row label="Probe reach">{rect(probeArea)}</Row>}
+          </>
+        ) : (
+          <Row label="Probe offset">not found</Row>
+        )}
+      </dl>
+    </section>
+  );
+}

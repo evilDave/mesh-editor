@@ -1,0 +1,25 @@
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import { handleFilesRequest } from './server/files.js';
+
+// Dev-server equivalent of the CLI loader: MESH_EDITOR_CFG=samples/printer.cfg npm run dev
+function cliFilesPlugin(): Plugin {
+  const paths = (process.env.MESH_EDITOR_CFG ?? '').split(path.delimiter).filter(Boolean);
+  return {
+    name: 'mesh-editor-cli-files',
+    configureServer(server) {
+      server.middlewares.use('/api/files', (_req, res) => {
+        handleFilesRequest(paths, res);
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), cliFilesPlugin()],
+  build: {
+    // three.js dominates the bundle; served locally so size is not a concern
+    chunkSizeWarningLimit: 1600,
+  },
+});

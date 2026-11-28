@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from 'react';
+import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolate';
+import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
+import type { Rect } from '../lib/klipperConfig';
+import type { PointValue } from '../lib/meshStats';
+import type { ViewOptions } from '../viewOptions';
+
+interface Props {
+  surface: MeshGrid;
+  probed: MeshGrid;
+  bed: Rect;
+  probeArea: Rect | null;
+  colourRange: ColourRange;
+  options: ViewOptions;
+  onHover: (point: PointValue | null) => void;
+}
+
+// Right padding leaves room for the colour legend overlay
+const PADDING = { left: 56, right: 110, top: 24, bottom: 48 };
+const MIN_CELL_FOR_VALUES = 38;
+
+interface Layout {
+  scale: number;
+  left: number;
+  top: number;
+}
+
+function computeLayout(bed: Rect, width: number, height: number): Layout {
+  const bedW = bed.maxX - bed.minX;
+  const bedH = bed.maxY - bed.minY;
+  const scale = Math.min(
+    (width - PADDING.left - PADDING.right) / bedW,
+    (height - PADDING.top - PADDING.bottom) / bedH,
+  );
+  return {
+    scale,
+    left: PADDING.left + (width - PADDING.left - PADDING.right - bedW * scale) / 2,
+    top: PADDING.top + (height - PADDING.top - PADDING.bottom - bedH * scale) / 2,
+  };
+}
+
+export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, onHover }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  const layout = computeLayout(bed, size.width, size.height);
+  const px = (x: number) => layout.left + (x - bed.minX) * layout.scale;
+  const py = (y: number) => layout.top + (bed.maxY - y) * layout.scale;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || size.width === 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = size.width * ratio;
+    canvas.height = size.height * ratio;
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, size.width, size.height);
+
+    ctx.fillStyle = '#2b2f36';
+    ctx.fillRect(px(bed.minX), py(bed.maxY), (bed.maxX - bed.minX) * layout.scale, (bed.maxY - bed.minY) * layout.scale);
+
+    const cellW = surface.xCount > 1 ? (surface.maxX - surface.minX) / (surface.xCount - 1) : 1;
+    const cellH = surface.yCount > 1 ? (surface.maxY - surface.minY) / (surface.yCount - 1) : 1;
+    for (let j = 0; j < surface.yCount; j++) {
+      for (let i = 0; i < surface.xCount; i++) {
+        const x0 = Math.max(surface.minX, gridX(surface, i) - cellW / 2);
+        const x1 = Math.min(surface.maxX, gridX(surface, i) + cellW / 2);
+        const y0 = Math.max(surface.minY, gridY(surface, j) - cellH / 2);
+        const y1 = Math.min(surface.maxY, gridY(surface, j) + cellH / 2);
+        ctx.fillStyle = cssColour(colourForValue(surface.values[j][i], colourRange));
+        ctx.fillRect(Math.floor(px(x0)), Math.floor(py(y1)), Math.ceil((x1 - x0) * layout.scale) + 1, Math.ceil((y1 - y0) * layout.scale) + 1);
+      }
+    }
+
+    if (options.wireframe) {
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < probed.xCount; i++) {
+        ctx.moveTo(px(gridX(probed, i)), py(probed.minY));
+        ctx.lineTo(px(gridX(probed, i)), py(probed.maxY));
+      }
+      for (let j = 0; j < probed.yCount; j++) {
+        ctx.moveTo(px(probed.minX), py(gridY(probed, j)));
+        ctx.lineTo(px(probed.maxX), py(gridY(probed, j)));
+      }
+      ctx.stroke();
+    }
+
+    const strokeRect = (rect: Rect, colour: string, dash: number[]) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(dash);
+      ctx.strokeRect(px(rect.minX), py(rect.maxY), (rect.maxX - rect.minX) * layout.scale, (rect.maxY - rect.minY) * layout.scale);
+      ctx.setLineDash([]);
+    };
+    strokeRect(bed, '#8a919c', []);
+    if (options.showProbeArea && probeArea) strokeRect(probeArea, '#f0a030', [6, 4]);
+    if (options.showMeshBounds) strokeRect(surface, '#e8e8e8', []);
+
+    const probedCellPx = (probed.xCount > 1 ? (probed.maxX - probed.minX) / (probed.xCount - 1) : 0) * layout.scale;
+    const showValues = probedCellPx >= MIN_CELL_FOR_VALUES;
+    if (options.showProbePoints || showValues) {
+      ctx.font = '10px system-ui, sans-serif';
+      for (let j = 0; j < probed.yCount; j++) {
+        for (let i = 0; i < probed.xCount; i++) {
+          const x = px(gridX(probed, i));
+          const y = py(gridY(probed, j));
+          if (options.showProbePoints) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (showValues) {
+            // Keep edge labels inside the coloured mesh area so they stay legible
+            const firstRow = j === 0 && probed.yCount > 1;
+            ctx.textAlign = i === 0 ? 'left' : i === probed.xCount - 1 ? 'right' : 'center';
+            ctx.textBaseline = firstRow ? 'bottom' : 'top';
+            ctx.fillStyle = '#111';
+            ctx.fillText(probed.values[j][i].toFixed(3), x + (i === 0 ? 2 : i === probed.xCount - 1 ? -2 : 0), firstRow ? y - 4 : y + 4);
+          }
+        }
+      }
+    }
+
+    ctx.fillStyle = '#b8bec8';
+    ctx.font = '11px system-ui, sans-serif';
+    const step = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step) ctx.fillText(String(x), px(x), py(bed.minY) + 6);
+    ctx.fillText('X (mm)', px((bed.minX + bed.maxX) / 2), py(bed.minY) + 24);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step) ctx.fillText(String(y), px(bed.minX) - 6, py(y));
+    ctx.save();
+    ctx.translate(px(bed.minX) - 40, py((bed.minY + bed.maxY) / 2));
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.fillText('Y (mm)', 0, 0);
+    ctx.restore();
+  });
+
+  const handleMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = bed.minX + (event.clientX - rect.left - layout.left) / layout.scale;
+    const y = bed.maxY - (event.clientY - rect.top - layout.top) / layout.scale;
+    const inside = x >= surface.minX && x <= surface.maxX && y >= surface.minY && y <= surface.maxY;
+    if (!inside) {
+      onHover(null);
+      return;
+    }
+    const nearest = nearestGridPoint(surface, x, y);
+    onHover({ x: nearest.x, y: nearest.y, z: nearest.z });
+  };
+
+  return (
+    <div ref={containerRef} className="heatmap">
+      <canvas
+        ref={canvasRef}
+        style={{ width: size.width, height: size.height }}
+        onMouseMove={handleMove}
+        onMouseLeave={() => onHover(null)}
+      />
+    </div>
+  );
+}

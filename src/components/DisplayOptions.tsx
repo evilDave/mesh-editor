@@ -1,0 +1,69 @@
+import type { ViewOptions } from '../viewOptions';
+
+interface Props {
+  options: ViewOptions;
+  onChange: (options: ViewOptions) => void;
+  hasProbeArea: boolean;
+}
+
+export function DisplayOptions({ options, onChange, hasProbeArea }: Props) {
+  const set = <K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) => onChange({ ...options, [key]: value });
+
+  const toggle = (key: keyof ViewOptions, label: string, disabled = false) => (
+    <label className={disabled ? 'toggle disabled' : 'toggle'}>
+      <input
+        type="checkbox"
+        checked={Boolean(options[key])}
+        disabled={disabled}
+        onChange={(event) => set(key, event.target.checked as never)}
+      />
+      {label}
+    </label>
+  );
+
+  return (
+    <section className="panel">
+      <header className="panel-header">
+        <h2>Display</h2>
+      </header>
+
+      <div className="segmented">
+        <button type="button" className={options.surface === 'mesh' ? 'active' : ''} onClick={() => set('surface', 'mesh')}>
+          Mesh
+        </button>
+        <button type="button" className={options.surface === 'probed' ? 'active' : ''} onClick={() => set('surface', 'probed')}>
+          Probed
+        </button>
+      </div>
+
+      <div className="toggles">
+        {toggle('showProbePoints', 'Probe points')}
+        {toggle('wireframe', 'Wireframe')}
+        {toggle('scaleGradient', 'Scale gradient')}
+        {toggle('showFlat', 'Flat plane')}
+        {toggle('showMeshBounds', 'Mesh area')}
+        {toggle('showProbeArea', 'Probe reachable area', !hasProbeArea)}
+      </div>
+
+      <label className="field">
+        <span>Flat plane at</span>
+        <select value={options.flatAt} onChange={(event) => set('flatAt', event.target.value as ViewOptions['flatAt'])}>
+          <option value="zero">Z = 0</option>
+          <option value="mean">Mesh mean</option>
+        </select>
+      </label>
+
+      <label className="field">
+        <span>Z exaggeration ×{options.zScale}</span>
+        <input
+          type="range"
+          min={10}
+          max={600}
+          step={10}
+          value={options.zScale}
+          onChange={(event) => set('zScale', Number(event.target.value))}
+        />
+      </label>
+    </section>
+  );
+}
