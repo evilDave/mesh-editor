@@ -71,6 +71,10 @@ input[type='text']:focus {
   border-top: 1px solid var(--panel-border);
 }
 
+.expand-mesh {
+  margin-top: 8px;
+}
+
 .brush-hint {
   margin-top: 10px;
   font-size: 12px;
@@ -453,6 +457,25 @@ input[type='text']:focus {
   justify-content: space-between;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.point-key {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  background: rgba(18, 20, 23, 0.85);
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.point-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .readout {

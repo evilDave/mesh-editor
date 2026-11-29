@@ -10,6 +10,7 @@ interface Props {
   multi: string[];
   averaging: boolean;
   onSelect: (key: string) => void;
+  onHoverMesh: (key: string | null) => void;
   onToggleRole: (role: CompareRole, key: string) => void;
   onToggleMulti: (key: string) => void;
   onSetAveraging: (averaging: boolean) => void;
@@ -73,6 +74,7 @@ export function MeshLibrary({
   multi,
   averaging,
   onSelect,
+  onHoverMesh,
   onToggleRole,
   onToggleMulti,
   onSetAveraging,
@@ -134,7 +136,7 @@ export function MeshLibrary({
             {file.config.meshes.map((mesh) => {
               const key = meshKey(file.id, mesh.name);
               return (
-                <li key={key} className="mesh-row">
+                <li key={key} className="mesh-row" onMouseEnter={() => onHoverMesh(key)} onMouseLeave={() => onHoverMesh(null)}>
                   <CompareControls
                     meshKey={key}
                     roles={roles}

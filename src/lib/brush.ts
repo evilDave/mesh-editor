@@ -24,6 +24,11 @@ export const BRUSH_TINT: Record<'push' | 'pull', Rgb> = { push: [0.2, 1, 0.4], p
 
 export const SPOT_OPACITY = 0.55;
 
+/** Dashed line marking the brush's outer edge, beyond which it has no effect */
+export const RIM_OPACITY = 0.95;
+/** One dash plus one gap, measured along the rim */
+export const RIM_DASH_PERIOD_MM = 4;
+
 /** Warps distance before the smooth taper: above 1 holds strength out towards the edge, below 1 concentrates it centrally */
 export function brushExponent(brush: BrushSettings): number {
   return 4 ** (1 - 2 * brush.falloff);

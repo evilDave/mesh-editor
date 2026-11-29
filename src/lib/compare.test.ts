@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseKlipperConfig } from './klipperConfig';
 import { interpolatedGrid, probedGrid, type MeshGrid } from './interpolate';
-import { averageAt, averageMeshes, compareMeshes, deviationFrom, overlapArea, probedAgainst, sampleGrid, setAveraging, toggleMulti, toggleRole } from './compare';
+import { averageAt, averageMeshes, compareMeshes, deviationFrom, makeLatest, overlapArea, probedAgainst, sampleGrid, setAveraging, toggleMulti, toggleRole } from './compare';
 
 const sample = readFileSync(new URL('./__fixtures__/printer.cfg', import.meta.url), 'utf8');
 
@@ -53,6 +53,18 @@ describe('toggleMulti', () => {
     const empty = setAveraging({ roles: { a: null, b: null }, multi: [], averaging: false }, true);
     expect(empty.averaging).toBe(true);
     expect(toggleMulti(empty, 'm1')).toEqual({ roles: { a: null, b: null }, multi: ['m1'], averaging: true });
+  });
+});
+
+describe('makeLatest', () => {
+  it('moves an averaged mesh to the end, keeping the others in order', () => {
+    expect(makeLatest(['m1', 'm2', 'm3'], 'm1')).toEqual(['m2', 'm3', 'm1']);
+  });
+
+  it('leaves the order alone for the latest mesh or one not being averaged', () => {
+    const multi = ['m1', 'm2', 'm3'];
+    expect(makeLatest(multi, 'm3')).toBe(multi);
+    expect(makeLatest(multi, 'm4')).toBe(multi);
   });
 });
 

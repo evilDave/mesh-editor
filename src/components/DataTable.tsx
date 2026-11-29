@@ -3,10 +3,12 @@ import { formatMeshProfile, type BedMeshProfile } from '../lib/klipperConfig';
 
 interface Props {
   profile: BedMeshProfile;
+  /** Describes points added around the measured ones, when there are any */
+  expansionNote?: string | null;
   onClose: () => void;
 }
 
-export function DataTable({ profile, onClose }: Props) {
+export function DataTable({ profile, expansionNote = null, onClose }: Props) {
   const text = useMemo(() => formatMeshProfile(profile), [profile]);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 
@@ -41,6 +43,7 @@ export function DataTable({ profile, onClose }: Props) {
         <p className="hint">
           Paste into the SAVE_CONFIG block at the end of printer.cfg, replacing any existing section with the same name.
         </p>
+        {expansionNote && <p className="hint">{expansionNote}</p>}
         <pre className="data-table">{text}</pre>
       </div>
     </div>

@@ -1,6 +1,15 @@
-import type { MeshGrid } from './interpolate';
-import type { BedMeshProfile, MachineInfo } from './klipperConfig';
+import { gridX, gridY, type MeshGrid } from './interpolate';
+import type { BedMeshProfile, MachineInfo, Rect } from './klipperConfig';
 import type { LoadedFile, MeshEntry, ResolvedMachine } from './library';
+import { expandProfile, padGrid, type MeshExpansion } from './expand';
+
+/** Where the probed points sit within the grid; anything outside was added by expanding the mesh */
+export interface MeasuredRegion {
+  column: number;
+  row: number;
+  xCount: number;
+  yCount: number;
+}
 
 export interface EditableMesh {
   id: string;
@@ -10,16 +19,37 @@ export interface EditableMesh {
   origin: string;
   /** Bed and probe settings carried over from the source so the mesh renders the same without it */
   machine: MachineInfo;
+  measured: MeasuredRegion;
+  /** Each point's value when it was measured or added; points that now differ have been edited */
+  baseline: number[][];
   createdAt: number;
   modifiedAt: number;
 }
 
-export interface EditHistory {
-  undo: number[][][];
-  redo: number[][][];
+export type MeshTracking = Pick<EditableMesh, 'measured' | 'baseline'>;
+/** Everything an undo step restores; the name is left alone so undo never reverts a rename */
+export type EditSnapshot = Pick<EditableMesh, 'profile' | 'measured' | 'baseline'>;
+
+export interface EditHistory<T = number[][]> {
+  undo: T[];
+  redo: T[];
 }
 
-export const EMPTY_HISTORY: EditHistory = { undo: [], redo: [] };
+export const EMPTY_HISTORY: EditHistory<never> = { undo: [], redo: [] };
+
+export interface PointMark {
+  added: boolean;
+  edited: boolean;
+  /** Value when measured or added, left as a ghost once the point has been edited */
+  original: number;
+}
+
+// Shape shows measured or added; colour shows edited, in a hue the height palette never uses
+export const POINT_TINT = { unedited: '#ffffff', edited: '#a3e635', ghost: '#9ca3af' };
+export const MEASURED_OUTLINE = '#e8e8e8';
+
+// Below the 6 decimal places Klipper saves, so it only ignores floating point noise
+const EDIT_TOLERANCE = 1e-9;
 
 const KEY_PREFIX = 'editable::';
 const STORAGE_KEY = 'mesh-editor:editable-meshes';
@@ -41,15 +71,78 @@ export function machineFrom(resolved: ResolvedMachine): MachineInfo {
   return { bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed, probe: resolved.probe };
 }
 
-export function createEditable(profile: BedMeshProfile, origin: string, machine: MachineInfo, takenNames: string[]): EditableMesh {
+const copyGrid = (grid: number[][]) => grid.map((row) => [...row]);
+const fullRegion = (profile: BedMeshProfile): MeasuredRegion => ({ column: 0, row: 0, xCount: profile.xCount, yCount: profile.yCount });
+
+/** Tracking is carried over when duplicating an editable mesh; otherwise every point counts as measured and unedited */
+export function createEditable(
+  profile: BedMeshProfile,
+  origin: string,
+  machine: MachineInfo,
+  takenNames: string[],
+  tracking?: MeshTracking,
+): EditableMesh {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
-    profile: { ...profile, name: uniqueName(profile.name, takenNames), points: profile.points.map((row) => [...row]) },
+    profile: { ...profile, name: uniqueName(profile.name, takenNames), points: copyGrid(profile.points) },
     origin,
     machine,
+    measured: tracking ? { ...tracking.measured } : fullRegion(profile),
+    baseline: copyGrid(tracking?.baseline ?? profile.points),
     createdAt: now,
     modifiedAt: now,
+  };
+}
+
+/** Added points start out unedited at the value they copied; existing points keep their original baseline */
+export function expandEditable(mesh: EditableMesh, added: MeshExpansion, algo?: string): EditableMesh {
+  const profile = expandProfile(mesh.profile, added, algo);
+  const padded = padGrid(mesh.profile.points, added);
+  return {
+    ...mesh,
+    profile,
+    measured: { ...mesh.measured, column: mesh.measured.column + added.left, row: mesh.measured.row + added.front },
+    baseline: padded.map((row, j) => row.map((z, i) => mesh.baseline[j - added.front]?.[i - added.left] ?? z)),
+    modifiedAt: Date.now(),
+  };
+}
+
+export const snapshotOf = ({ profile, measured, baseline }: EditableMesh): EditSnapshot => ({ profile, measured, baseline });
+
+export function restoreSnapshot(mesh: EditableMesh, snapshot: EditSnapshot): EditableMesh {
+  return { ...mesh, ...snapshot, profile: { ...snapshot.profile, name: mesh.profile.name }, modifiedAt: Date.now() };
+}
+
+export function pointMarks(mesh: EditableMesh): PointMark[][] {
+  const { column, row, xCount, yCount } = mesh.measured;
+  return mesh.profile.points.map((values, j) =>
+    values.map((z, i) => {
+      const original = mesh.baseline[j]?.[i] ?? z;
+      return {
+        added: i < column || i >= column + xCount || j < row || j >= row + yCount,
+        edited: Math.abs(z - original) > EDIT_TOLERANCE,
+        original,
+      };
+    }),
+  );
+}
+
+export function isExpanded(mesh: EditableMesh): boolean {
+  const { column, row, xCount, yCount } = mesh.measured;
+  return column > 0 || row > 0 || xCount < mesh.profile.xCount || yCount < mesh.profile.yCount;
+}
+
+/** Bounds of the measured points; null while nothing has been added around them */
+export function measuredArea(mesh: EditableMesh): Rect | null {
+  if (!isExpanded(mesh)) return null;
+  const grid: MeshGrid = { ...mesh.profile, values: mesh.profile.points };
+  const { column, row, xCount, yCount } = mesh.measured;
+  return {
+    minX: gridX(grid, column),
+    maxX: gridX(grid, column + xCount - 1),
+    minY: gridY(grid, row),
+    maxY: gridY(grid, row + yCount - 1),
   };
 }
 
@@ -87,16 +180,16 @@ export function editableEntry(mesh: EditableMesh): MeshEntry {
   return entry;
 }
 
-export function recordEdit(history: EditHistory, before: number[][]): EditHistory {
+export function recordEdit<T>(history: EditHistory<T>, before: T): EditHistory<T> {
   return { undo: [...history.undo, before].slice(-HISTORY_LIMIT), redo: [] };
 }
 
-export function stepHistory(history: EditHistory, current: number[][], direction: 'undo' | 'redo') {
+export function stepHistory<T>(history: EditHistory<T>, current: T, direction: 'undo' | 'redo') {
   const from = direction === 'undo' ? history.undo : history.redo;
   if (!from.length) return null;
   const points = from[from.length - 1];
   const rest = from.slice(0, -1);
-  const next: EditHistory =
+  const next: EditHistory<T> =
     direction === 'undo' ? { undo: rest, redo: [...history.redo, current] } : { undo: [...history.undo, current], redo: rest };
   return { history: next, points };
 }
@@ -104,14 +197,39 @@ export function stepHistory(history: EditHistory, current: number[][], direction
 const isGrid = (value: unknown): value is number[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((v) => typeof v === 'number'));
 
+type StoredMesh = Omit<EditableMesh, keyof MeshTracking> & Partial<MeshTracking>;
+
+/** Meshes saved before points were tracked, or with tracking that no longer fits, start again as all measured and unedited */
+function withTracking(mesh: StoredMesh): EditableMesh {
+  const { profile, measured, baseline } = mesh;
+  const baselineFits =
+    isGrid(baseline) && baseline.length === profile.yCount && baseline.every((row) => row.length === profile.xCount);
+  const regionFits =
+    measured !== undefined &&
+    [measured.column, measured.row, measured.xCount, measured.yCount].every(Number.isInteger) &&
+    measured.column >= 0 &&
+    measured.row >= 0 &&
+    measured.xCount > 0 &&
+    measured.yCount > 0 &&
+    measured.column + measured.xCount <= profile.xCount &&
+    measured.row + measured.yCount <= profile.yCount;
+  return {
+    ...mesh,
+    measured: regionFits ? measured : fullRegion(profile),
+    baseline: baselineFits ? baseline : copyGrid(profile.points),
+  };
+}
+
 export function loadEditables(): EditableMesh[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
     if (!Array.isArray(stored)) return [];
-    return stored.filter(
-      (mesh): mesh is EditableMesh =>
-        typeof mesh?.id === 'string' && typeof mesh?.profile?.name === 'string' && isGrid(mesh.profile.points),
-    );
+    return stored
+      .filter(
+        (mesh): mesh is StoredMesh =>
+          typeof mesh?.id === 'string' && typeof mesh?.profile?.name === 'string' && isGrid(mesh.profile.points),
+      )
+      .map(withTracking);
   } catch {
     return [];
   }

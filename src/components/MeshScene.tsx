@@ -7,7 +7,17 @@ import { colourForValue, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
 import { MULTI_TINT, ROLE_TINT, sampleGrid, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
-import { BRUSH_TINT, SPOT_OPACITY, brushExponent, brushReaches, type BrushSettings } from '../lib/brush';
+import {
+  BRUSH_TINT,
+  RIM_DASH_PERIOD_MM,
+  RIM_OPACITY,
+  SPOT_OPACITY,
+  brushExponent,
+  brushReaches,
+  type BrushSettings,
+} from '../lib/brush';
+import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
+import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines, drapeLine } from '../lib/bedOverlay';
 import type { Airbrush, BrushPoint } from '../useAirbrush';
 import type { ViewOptions } from '../viewOptions';
 import { PlusTag, RoleTag } from './RoleTag';
@@ -18,12 +28,15 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 export interface Ghost {
   role: CompareRole;
   grid: MeshGrid;
+  /** Brightened while its mesh is hovered in the list */
+  highlighted?: boolean;
 }
 
 export interface MultiGhost {
   key: string;
   grid: MeshGrid;
   latest: boolean;
+  highlighted?: boolean;
 }
 
 export interface AverageMesh {
@@ -62,12 +75,18 @@ export interface SceneProps {
   pull?: { probed: GridSet; range: ColourRange } | null;
   /** Present when the shown mesh is editable; left button paints instead of orbiting while any of the brush is over the mesh */
   brush?: SceneBrush | null;
+  /** Measured, added and edited state of the shown mesh's probe points, matching probed */
+  pointMarks?: PointMark[][] | null;
+  /** Where the shown mesh was actually measured, once points have been added around it */
+  measuredArea?: Rect | null;
   options: ViewOptions;
   onHover: (point: PointValue | null) => void;
 }
 
 const BED_GAP_MM = 6;
 const GHOST_OPACITY = 0.3;
+const HIGHLIGHT_OPACITY = 0.5;
+const HIGHLIGHT_LIGHTEN = 0.2;
 const TAG_LIFT_MM = 6;
 const AXIS_TITLE_LIFT_MM = 10;
 // Leaves room for the lower axis title between the two stacked graphs
@@ -106,10 +125,18 @@ function createSpotMaterial() {
       uniform float uVisible;
       varying vec2 vBed;
       void main() {
-        float reach = distance(vBed, uCentre) / uRadius;
-        if (reach >= 1.0 || uVisible <= 0.0) discard;
-        float weight = 1.0 - smoothstep(0.0, 1.0, pow(reach, uExponent));
-        gl_FragColor = vec4(uColour, weight * ${SPOT_OPACITY.toFixed(3)});
+        if (uVisible <= 0.0) discard;
+        vec2 offset = vBed - uCentre;
+        float reach = length(offset) / uRadius;
+        float weight = reach < 1.0 ? 1.0 - smoothstep(0.0, 1.0, pow(reach, uExponent)) : 0.0;
+        // The rim stays about 1.5 px wide at any zoom, sitting just inside the edge, with a whole number of dashes
+        float pixel = fwidth(reach);
+        float rim = 1.0 - smoothstep(0.5, 1.0, abs(reach - (1.0 - pixel)) / pixel);
+        float dashes = max(8.0, floor(6.2831853 * uRadius / ${RIM_DASH_PERIOD_MM.toFixed(1)}));
+        float dash = step(fract((atan(offset.y, offset.x) / 6.2831853 + 0.5) * dashes), 0.5);
+        float alpha = max(weight * ${SPOT_OPACITY.toFixed(3)}, rim * dash * ${RIM_OPACITY.toFixed(3)});
+        if (alpha <= 0.0) discard;
+        gl_FragColor = vec4(uColour, alpha);
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -122,13 +149,14 @@ function createSpotMaterial() {
 }
 
 /** Without a tint the surface is coloured by height; with one it is drawn as a translucent ghost that ignores the pointer */
-function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, meshRef, spot }: {
+function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, highlighted = false, meshRef, spot }: {
   grid: MeshGrid;
   zScale: number;
   colourRange?: ColourRange;
   wireframe: boolean;
   onHover?: SceneProps['onHover'];
   tint?: string;
+  highlighted?: boolean;
   meshRef?: React.Ref<THREE.Mesh>;
   /** Brush spot drawn over the surface while editing */
   spot?: THREE.ShaderMaterial | null;
@@ -189,15 +217,26 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, meshRef,
     onHover?.({ x: nearest.x, y: nearest.y, z: nearest.z });
   };
 
+  const shownTint = useMemo(
+    () => (tint && highlighted ? `#${new THREE.Color(tint).offsetHSL(0, 0, HIGHLIGHT_LIGHTEN).getHexString()}` : tint),
+    [tint, highlighted],
+  );
+
   if (tint) {
     return (
       <group>
         <mesh geometry={geometry} renderOrder={1}>
-          <meshLambertMaterial color={tint} transparent opacity={GHOST_OPACITY} side={THREE.DoubleSide} depthWrite={false} />
+          <meshLambertMaterial
+            color={shownTint}
+            transparent
+            opacity={highlighted ? HIGHLIGHT_OPACITY : GHOST_OPACITY}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
         </mesh>
         {wireframe && (
           <lineSegments geometry={gridLines} renderOrder={1}>
-            <lineBasicMaterial color={tint} transparent opacity={0.45} depthWrite={false} />
+            <lineBasicMaterial color={shownTint} transparent opacity={highlighted ? 0.7 : 0.45} depthWrite={false} />
           </lineSegments>
         )}
       </group>
@@ -359,28 +398,152 @@ function LatestTag({ grid, zScale }: { grid: MeshGrid; zScale: number }) {
   );
 }
 
-function ProbePoints({ grid, zScale }: { grid: MeshGrid; zScale: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const count = grid.xCount * grid.yCount;
+const GHOST_POINT_OPACITY = 0.55;
 
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const matrix = new THREE.Matrix4();
+/** Measured points are spheres and added points diamonds, each tinted when edited, with a grey ghost where it started */
+function ProbePoints({ grid, zScale, marks = null }: { grid: MeshGrid; zScale: number; marks?: PointMark[][] | null }) {
+  const measuredRef = useRef<THREE.InstancedMesh>(null);
+  const addedRef = useRef<THREE.InstancedMesh>(null);
+  const measuredGhostRef = useRef<THREE.InstancedMesh>(null);
+  const addedGhostRef = useRef<THREE.InstancedMesh>(null);
+  const count = grid.xCount * grid.yCount;
+  const addedCount = useMemo(() => {
+    let n = 0;
+    for (let j = 0; j < grid.yCount; j++) for (let i = 0; i < grid.xCount; i++) if (marks?.[j]?.[i]?.added) n++;
+    return n;
+  }, [grid, marks]);
+  const measuredCount = count - addedCount;
+  const stems = useMemo(() => {
+    const points: [number, number, number][] = [];
     for (let j = 0; j < grid.yCount; j++) {
       for (let i = 0; i < grid.xCount; i++) {
-        matrix.makeTranslation(gridX(grid, i), gridY(grid, j), grid.values[j][i] * zScale);
-        mesh.setMatrixAt(j * grid.xCount + i, matrix);
+        const mark = marks?.[j]?.[i];
+        if (!mark?.edited) continue;
+        const [x, y] = [gridX(grid, i), gridY(grid, j)];
+        points.push([x, y, mark.original * zScale], [x, y, grid.values[j][i] * zScale]);
       }
     }
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [grid, zScale]);
+    return points;
+  }, [grid, zScale, marks]);
+
+  useLayoutEffect(() => {
+    const matrix = new THREE.Matrix4();
+    const colour = new THREE.Color();
+    const next = { measured: 0, added: 0 };
+    const ghosts = { measured: 0, added: 0 };
+    for (let j = 0; j < grid.yCount; j++) {
+      for (let i = 0; i < grid.xCount; i++) {
+        const mark = marks?.[j]?.[i];
+        const kind = mark?.added ? 'added' : 'measured';
+        const mesh = (kind === 'added' ? addedRef : measuredRef).current;
+        const index = next[kind]++;
+        if (mark?.edited) {
+          const ghost = (kind === 'added' ? addedGhostRef : measuredGhostRef).current;
+          matrix.makeTranslation(gridX(grid, i), gridY(grid, j), mark.original * zScale);
+          ghost?.setMatrixAt(ghosts[kind]++, matrix);
+        }
+        if (!mesh) continue;
+        matrix.makeTranslation(gridX(grid, i), gridY(grid, j), grid.values[j][i] * zScale);
+        mesh.setMatrixAt(index, matrix);
+        mesh.setColorAt(index, colour.set(mark?.edited ? POINT_TINT.edited : POINT_TINT.unedited));
+      }
+    }
+    for (const mesh of [measuredRef.current, addedRef.current]) {
+      if (!mesh) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    for (const [mesh, used] of [
+      [measuredGhostRef.current, ghosts.measured],
+      [addedGhostRef.current, ghosts.added],
+    ] as const) {
+      if (!mesh) continue;
+      mesh.count = used;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [grid, zScale, marks, measuredCount, addedCount]);
 
   return (
-    <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]}>
-      <sphereGeometry args={[1.1, 12, 8]} />
-      <meshBasicMaterial color="#ffffff" />
-    </instancedMesh>
+    <group>
+      {measuredCount > 0 && (
+        <instancedMesh key={`measured-${measuredCount}`} ref={measuredRef} args={[undefined, undefined, measuredCount]}>
+          <sphereGeometry args={[1.1, 12, 8]} />
+          <meshBasicMaterial color="#ffffff" />
+        </instancedMesh>
+      )}
+      {addedCount > 0 && (
+        <instancedMesh key={`added-${addedCount}`} ref={addedRef} args={[undefined, undefined, addedCount]}>
+          <octahedronGeometry args={[1.7]} />
+          <meshBasicMaterial color="#ffffff" />
+        </instancedMesh>
+      )}
+      {/* Ghosts show through the surface so a point pulled up still shows where it started; culling is off because
+          the number of ghosts changes as points are edited, which would leave a stale bounding sphere */}
+      {measuredCount > 0 && (
+        <instancedMesh
+          key={`measured-ghost-${measuredCount}`}
+          ref={measuredGhostRef}
+          args={[undefined, undefined, measuredCount]}
+          frustumCulled={false}
+          renderOrder={5}
+        >
+          <sphereGeometry args={[1.1, 12, 8]} />
+          <meshBasicMaterial color={POINT_TINT.ghost} transparent opacity={GHOST_POINT_OPACITY} depthTest={false} depthWrite={false} />
+        </instancedMesh>
+      )}
+      {addedCount > 0 && (
+        <instancedMesh
+          key={`added-ghost-${addedCount}`}
+          ref={addedGhostRef}
+          args={[undefined, undefined, addedCount]}
+          frustumCulled={false}
+          renderOrder={5}
+        >
+          <octahedronGeometry args={[1.7]} />
+          <meshBasicMaterial color={POINT_TINT.ghost} transparent opacity={GHOST_POINT_OPACITY} depthTest={false} depthWrite={false} />
+        </instancedMesh>
+      )}
+      {stems.length > 0 && (
+        <Line
+          points={stems}
+          segments
+          color={POINT_TINT.ghost}
+          lineWidth={1}
+          transparent
+          opacity={GHOST_POINT_OPACITY}
+          depthTest={false}
+          renderOrder={5}
+        />
+      )}
+    </group>
+  );
+}
+
+// Just above the surface so the lines win the depth test without visibly floating
+const BED_OVERLAY_LIFT_MM = 0.1;
+
+/** Physical bed edges and grid draped over a surface, so the bed's position reads directly on the mesh */
+function BedOverlay({ grid, bed, zScale }: { grid: MeshGrid; bed: Rect; zScale: number }) {
+  const { lines, edges } = useMemo(() => {
+    const lines: [number, number, number][] = [];
+    const edges: [number, number, number][] = [];
+    for (const line of bedOverlayLines(bed, grid)) {
+      const path = drapeLine(grid, line).map(([x, y, z]): [number, number, number] => [x, y, z * zScale + BED_OVERLAY_LIFT_MM]);
+      const target = line.edge ? edges : lines;
+      for (let k = 1; k < path.length; k++) target.push(path[k - 1], path[k]);
+    }
+    return { lines, edges };
+  }, [grid, bed, zScale]);
+
+  return (
+    <group>
+      {lines.length > 0 && (
+        <Line points={lines} segments color={BED_OVERLAY_COLOUR} lineWidth={1} transparent opacity={BED_OVERLAY_OPACITY.grid} />
+      )}
+      {edges.length > 0 && (
+        <Line points={edges} segments color={BED_OVERLAY_COLOUR} lineWidth={2.5} transparent opacity={BED_OVERLAY_OPACITY.edge} />
+      )}
+    </group>
   );
 }
 
@@ -513,6 +676,8 @@ export function MeshScene({
   average = null,
   pull = null,
   brush = null,
+  pointMarks = null,
+  measuredArea = null,
   options,
   onHover,
 }: SceneProps) {
@@ -542,6 +707,9 @@ export function MeshScene({
   const zAxes: ZAxis[] = [{ range: zRange, shift: heightShift, title: 'Z (mm)' }];
   if (stacked && diffZRange) zAxes.push({ range: diffZRange, shift: 0, title: 'Δ B − A (mm)' });
   if (!stacked && average) zAxes.push({ range: average.zRange, shift: 0, title: 'Average (mm)' });
+  // The main mesh is the difference or average graph when shown, which sit at their own zero above the height graph
+  const overlayGrid = stacked && comparison ? comparison.surface.diff : average ? average.surface : surface;
+  const overlayShift = stacked || average ? 0 : heightShift;
   const centre: [number, number, number] = [(bed.minX + bed.maxX) / 2, (bed.minY + bed.maxY) / 2, 0];
   const size = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY);
 
@@ -561,6 +729,9 @@ export function MeshScene({
         <Line points={rectOutline(probeArea, baseZ + 0.1)} color="#f0a030" lineWidth={1.5} dashed dashSize={4} gapSize={3} />
       )}
       {options.showMeshBounds && <Line points={rectOutline(meshArea, baseZ + 0.15)} color="#e8e8e8" lineWidth={1.5} />}
+      {measuredArea && (
+        <Line points={rectOutline(measuredArea, baseZ + 0.2)} color={MEASURED_OUTLINE} lineWidth={1.5} dashed dashSize={3} gapSize={3} />
+      )}
 
       <group position={[0, 0, heightShift]}>
         {surface && colourRange && (
@@ -574,12 +745,18 @@ export function MeshScene({
             spot={brush ? spot : null}
           />
         )}
-        {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} />}
+        {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
         {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
         {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
         {ghosts.map((ghost) => (
           <group key={ghost.role}>
-            <Surface grid={ghost.grid} zScale={zScale} wireframe={options.wireframe} tint={ROLE_TINT[ghost.role]} />
+            <Surface
+              grid={ghost.grid}
+              zScale={zScale}
+              wireframe={options.wireframe}
+              tint={ROLE_TINT[ghost.role]}
+              highlighted={ghost.highlighted}
+            />
             <GhostTag ghost={ghost} zScale={zScale} />
           </group>
         ))}
@@ -590,6 +767,7 @@ export function MeshScene({
               zScale={zScale}
               wireframe={options.wireframe}
               tint={ghost.latest ? MULTI_TINT.latest : MULTI_TINT.other}
+              highlighted={ghost.highlighted}
             />
             {ghost.latest && <LatestTag grid={ghost.grid} zScale={zScale} />}
           </group>
@@ -608,6 +786,12 @@ export function MeshScene({
         </>
       )}
       {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
+
+      {options.showBedOverlay && brush && overlayGrid && (
+        <group position={[0, 0, overlayShift]}>
+          <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
+        </group>
+      )}
 
       <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />
       {brush && surface && (

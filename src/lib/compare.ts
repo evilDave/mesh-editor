@@ -13,7 +13,7 @@ export type RoleKeys = Record<CompareRole, string | null>;
 
 export interface CompareSelection {
   roles: RoleKeys;
-  /** Meshes being averaged, in the order they were added; empty unless averaging */
+  /** Meshes being averaged, in the order they were added or last chosen; empty unless averaging */
   multi: string[];
   averaging: boolean;
 }
@@ -55,6 +55,12 @@ export function toggleMulti(selection: CompareSelection, key: string): CompareSe
   const current = selection.averaging ? selection.multi : roleKeys(selection.roles);
   const multi = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
   return { roles: { a: null, b: null }, multi, averaging: multi.length > 0 };
+}
+
+/** Moves an averaged mesh to the end so it becomes the latest; other meshes are left alone */
+export function makeLatest(multi: string[], key: string): string[] {
+  if (!multi.includes(key) || multi[multi.length - 1] === key) return multi;
+  return [...multi.filter((k) => k !== key), key];
 }
 
 export function overlapArea(a: Rect, b: Rect): Rect | null {

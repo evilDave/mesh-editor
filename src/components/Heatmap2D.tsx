@@ -4,10 +4,12 @@ import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
 import { MULTI_TINT, ROLE_TINT, type CompareRole } from '../lib/compare';
-import { BRUSH_TINT, SPOT_OPACITY, brushReaches, brushWeight } from '../lib/brush';
+import { BRUSH_TINT, RIM_DASH_PERIOD_MM, RIM_OPACITY, SPOT_OPACITY, brushReaches, brushWeight } from '../lib/brush';
 import type { BrushPoint } from '../useAirbrush';
 import type { SceneBrush } from './MeshScene';
 import type { ViewOptions } from '../viewOptions';
+import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
+import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines } from '../lib/bedOverlay';
 
 export interface RoleOutline {
   role: CompareRole;
@@ -30,8 +32,14 @@ interface Props {
   multiOutlines?: MultiOutline[];
   /** Present when the shown mesh is editable */
   brush?: SceneBrush | null;
+  /** Measured, added and edited state of each probe point, matching probed */
+  pointMarks?: PointMark[][] | null;
+  /** Where the mesh was actually measured, once points have been added around it */
+  measuredArea?: Rect | null;
   onHover: (point: PointValue | null) => void;
 }
+
+const ADDED_MARKER_PX = 3.5;
 
 // Right padding leaves room for the colour legend overlay
 const PADDING = { left: 56, right: 110, top: 24, bottom: 48 };
@@ -58,7 +66,20 @@ function computeLayout(bed: Rect, width: number, height: number): Layout {
   };
 }
 
-export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], multiOutlines = [], brush = null, onHover }: Props) {
+export function Heatmap2D({
+  surface,
+  probed,
+  bed,
+  probeArea,
+  colourRange,
+  options,
+  outlines = [],
+  multiOutlines = [],
+  brush = null,
+  pointMarks = null,
+  measuredArea = null,
+  onHover,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -74,9 +95,16 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
     return () => observer.disconnect();
   }, []);
 
-  const layout = computeLayout(bed, size.width, size.height);
-  const px = (x: number) => layout.left + (x - bed.minX) * layout.scale;
-  const py = (y: number) => layout.top + (bed.maxY - y) * layout.scale;
+  // An expanded mesh can reach past the bed, so the view takes in both
+  const extent: Rect = {
+    minX: Math.min(bed.minX, surface.minX),
+    maxX: Math.max(bed.maxX, surface.maxX),
+    minY: Math.min(bed.minY, surface.minY),
+    maxY: Math.max(bed.maxY, surface.maxY),
+  };
+  const layout = computeLayout(extent, size.width, size.height);
+  const px = (x: number) => layout.left + (x - extent.minX) * layout.scale;
+  const py = (y: number) => layout.top + (extent.maxY - y) * layout.scale;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -127,8 +155,22 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
       ctx.setLineDash([]);
     };
     strokeRect(bed, '#8a919c', []);
+    if (options.showBedOverlay && brush) {
+      ctx.save();
+      ctx.strokeStyle = BED_OVERLAY_COLOUR;
+      for (const { x0, y0, x1, y1, edge } of bedOverlayLines(bed, surface)) {
+        ctx.globalAlpha = edge ? BED_OVERLAY_OPACITY.edge : BED_OVERLAY_OPACITY.grid;
+        ctx.lineWidth = edge ? 2.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(px(x0), py(y0));
+        ctx.lineTo(px(x1), py(y1));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (options.showProbeArea && probeArea) strokeRect(probeArea, '#f0a030', [6, 4]);
     if (options.showMeshBounds) strokeRect(surface, '#e8e8e8', []);
+    if (measuredArea) strokeRect(measuredArea, MEASURED_OUTLINE, [4, 4]);
 
     // A is tagged at its top-left corner and B at its top-right so tags stay apart when the meshes coincide
     ctx.font = 'bold 11px system-ui, sans-serif';
@@ -171,10 +213,23 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
           const x = px(gridX(probed, i));
           const y = py(gridY(probed, j));
           if (options.showProbePoints) {
-            ctx.fillStyle = '#ffffff';
+            const mark = pointMarks?.[j]?.[i];
+            const tint = mark?.edited ? POINT_TINT.edited : POINT_TINT.unedited;
             ctx.beginPath();
-            ctx.arc(x, y, 2, 0, Math.PI * 2);
-            ctx.fill();
+            if (mark?.added) {
+              ctx.moveTo(x, y - ADDED_MARKER_PX);
+              ctx.lineTo(x + ADDED_MARKER_PX, y);
+              ctx.lineTo(x, y + ADDED_MARKER_PX);
+              ctx.lineTo(x - ADDED_MARKER_PX, y);
+              ctx.closePath();
+              ctx.strokeStyle = tint;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = tint;
+              ctx.arc(x, y, 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
           if (showValues) {
             // Keep edge labels inside the coloured mesh area so they stay legible
@@ -193,13 +248,13 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
     const step = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step) ctx.fillText(String(x), px(x), py(bed.minY) + 6);
-    ctx.fillText('X (mm)', px((bed.minX + bed.maxX) / 2), py(bed.minY) + 24);
+    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step) ctx.fillText(String(x), px(x), py(extent.minY) + 6);
+    ctx.fillText('X (mm)', px((bed.minX + bed.maxX) / 2), py(extent.minY) + 24);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step) ctx.fillText(String(y), px(bed.minX) - 6, py(y));
+    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step) ctx.fillText(String(y), px(extent.minX) - 6, py(y));
     ctx.save();
-    ctx.translate(px(bed.minX) - 40, py((bed.minY + bed.maxY) / 2));
+    ctx.translate(px(extent.minX) - 40, py((bed.minY + bed.maxY) / 2));
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.fillText('Y (mm)', 0, 0);
@@ -225,6 +280,14 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.fill();
+      const dashes = Math.max(8, Math.floor((2 * Math.PI * brush.settings.radius) / RIM_DASH_PERIOD_MM));
+      const dash = (2 * Math.PI * radius) / (2 * dashes);
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${RIM_OPACITY})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([dash, dash]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(0, radius - 0.75), 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   });
@@ -232,8 +295,8 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
   const toBed = (clientX: number, clientY: number): BrushPoint => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return {
-      x: bed.minX + (clientX - rect.left - layout.left) / layout.scale,
-      y: bed.maxY - (clientY - rect.top - layout.top) / layout.scale,
+      x: extent.minX + (clientX - rect.left - layout.left) / layout.scale,
+      y: extent.maxY - (clientY - rect.top - layout.top) / layout.scale,
     };
   };
 
@@ -271,8 +334,8 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
 
   const handleMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const x = bed.minX + (event.clientX - rect.left - layout.left) / layout.scale;
-    const y = bed.maxY - (event.clientY - rect.top - layout.top) / layout.scale;
+    const x = extent.minX + (event.clientX - rect.left - layout.left) / layout.scale;
+    const y = extent.maxY - (event.clientY - rect.top - layout.top) / layout.scale;
     const inside = x >= surface.minX && x <= surface.maxX && y >= surface.minY && y <= surface.maxY;
     if (!inside) {
       onHover(null);

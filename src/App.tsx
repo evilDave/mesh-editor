@@ -19,6 +19,7 @@ import {
   compareMeshes,
   comparisonAt,
   deviationFrom,
+  makeLatest,
   probedAgainst,
   setAveraging,
   toggleMulti,
@@ -35,16 +36,24 @@ import {
   createEditable,
   editableEntry,
   editableKey,
+  expandEditable,
   isEditableKey,
   loadEditables,
   machineFrom,
+  measuredArea,
+  pointMarks,
   profileFromGrid,
   recordEdit,
+  restoreSnapshot,
   saveEditables,
+  snapshotOf,
   stepHistory,
   type EditHistory,
+  type EditSnapshot,
   type EditableMesh,
+  type MeshTracking,
 } from './lib/editable';
+import { planExpansion } from './lib/expand';
 import { useAirbrush, usePullModifier } from './useAirbrush';
 import { MeshLibrary } from './components/MeshLibrary';
 import { EditableMeshes } from './components/EditableMeshes';
@@ -57,6 +66,7 @@ import { MeshScene, type AverageMesh, type Ghost, type MultiGhost, type SceneBru
 import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
+import { PointKey } from './components/PointKey';
 
 interface ServedFile {
   name: string;
@@ -145,8 +155,9 @@ export function App() {
   const [roles, setRoles] = useState<RoleKeys>({ a: null, b: null });
   const [multi, setMulti] = useState<string[]>([]);
   const [averaging, setAveragingMode] = useState(false);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [editables, setEditables] = useState<EditableMesh[]>(loadEditables);
-  const [histories, setHistories] = useState<Record<string, EditHistory>>({});
+  const [histories, setHistories] = useState<Record<string, EditHistory<EditSnapshot>>>({});
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [showDataTable, setShowDataTable] = useState(false);
   const pullModifier = usePullModifier();
@@ -184,7 +195,11 @@ export function App() {
 
   // Clicking the shown mesh again only hides it while A or B remain to look at; A and B only ever appear as ghosts
   const selectMesh = (key: string) => {
-    if (key === roles.a || key === roles.b || multi.includes(key)) return;
+    if (multi.includes(key)) {
+      setMulti(makeLatest(multi, key));
+      return;
+    }
+    if (key === roles.a || key === roles.b) return;
     setSelectedKey((previous) => (previous === key && comparing ? null : key));
   };
 
@@ -308,6 +323,7 @@ export function App() {
     key: m.key,
     grid: multiSurfaces[index],
     latest: index === multiEntries.length - 1,
+    highlighted: m.key === hoveredKey,
   }));
 
   // The shown mesh drives the bed, stats and colour scale; failing that, whichever comparison mesh is present
@@ -333,7 +349,7 @@ export function App() {
 
   const ghosts: Ghost[] = COMPARE_ROLES.flatMap((role) => {
     const grid = (role === 'a' ? gridsA : gridsB).surface;
-    return grid ? [{ role, grid }] : [];
+    return grid ? [{ role, grid, highlighted: roleEntries[role]?.key === hoveredKey }] : [];
   });
 
   const ready = primary && machine && probed && surface && probedStats && surfaceStats && colourRange;
@@ -373,7 +389,7 @@ export function App() {
     const stroke = strokeRef.current;
     if (stroke && !stroke.recorded) {
       stroke.recorded = true;
-      const before = target.profile.points;
+      const before = snapshotOf(target);
       setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, before) }));
     }
     setPoints(target.id, (mesh) => applyBrush(mesh.profile, x, y, amount, brushSettings));
@@ -391,10 +407,10 @@ export function App() {
 
   const stepEdit = (direction: 'undo' | 'redo') => {
     if (!editingMesh) return;
-    const step = stepHistory(editingHistory, editingMesh.profile.points, direction);
+    const step = stepHistory(editingHistory, snapshotOf(editingMesh), direction);
     if (!step) return;
     setHistories((previous) => ({ ...previous, [editingMesh.id]: step.history }));
-    setPoints(editingMesh.id, () => step.points);
+    updateEditable(editingMesh.id, (mesh) => restoreSnapshot(mesh, step.points));
   };
   const stepEditRef = useRef(stepEdit);
   useEffect(() => {
@@ -414,8 +430,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const addEditable = (profile: BedMeshProfile, origin: string, machineInfo: MachineInfo) => {
-    const mesh = createEditable(profile, origin, machineInfo, editables.map((m) => m.profile.name));
+  const addEditable = (profile: BedMeshProfile, origin: string, machineInfo: MachineInfo, tracking?: MeshTracking) => {
+    const mesh = createEditable(profile, origin, machineInfo, editables.map((m) => m.profile.name), tracking);
     setEditables((previous) => [...previous, mesh]);
     applySelection({ roles: { a: null, b: null }, multi: [], averaging });
     setSelectedKey(editableKey(mesh.id));
@@ -424,7 +440,7 @@ export function App() {
   const makeEntryEditable = () => {
     if (!entry) return;
     if (shownEditable) {
-      addEditable(shownEditable.profile, `editable mesh “${shownEditable.profile.name}”`, shownEditable.machine);
+      addEditable(shownEditable.profile, `editable mesh “${shownEditable.profile.name}”`, shownEditable.machine, shownEditable);
       return;
     }
     addEditable(entry.profile, `${entry.profile.name} · ${entry.file.name}`, machineFrom(resolveMachine(entry, files)));
@@ -439,6 +455,27 @@ export function App() {
       machineFrom(resolveMachine(first, files)),
     );
   };
+
+  // A bed guessed from the mesh's own bounds would make expansion a no-op
+  const expansionBed = shownEditable && machine && machine.bedSource !== 'mesh bounds' ? machine.bed : null;
+  const expansion = shownEditable
+    ? { added: expansionBed ? planExpansion(shownEditable.profile, expansionBed) : null, bedKnown: Boolean(expansionBed) }
+    : null;
+
+  const expandShown = (id: string, switchToBicubic: boolean) => {
+    const target = editables.find((mesh) => mesh.id === id);
+    const added = target && expansionBed ? planExpansion(target.profile, expansionBed) : null;
+    if (!target || !added) return;
+    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    updateEditable(id, (mesh) => expandEditable(mesh, added, switchToBicubic ? 'bicubic' : undefined));
+  };
+
+  const shownMarks = useMemo(() => (shownEditable ? pointMarks(shownEditable) : null), [shownEditable]);
+  const shownMeasuredArea = useMemo(() => (shownEditable ? measuredArea(shownEditable) : null), [shownEditable]);
+  const expansionNote =
+    shownEditable && shownMeasuredArea
+      ? `Expanded from ${shownEditable.measured.xCount}×${shownEditable.measured.yCount} measured points to ${shownEditable.profile.xCount}×${shownEditable.profile.yCount}; the added points start as a copy of the nearest measured value.`
+      : null;
 
   const renameEditable = (id: string, name: string) =>
     updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, name }, modifiedAt: Date.now() }));
@@ -469,6 +506,7 @@ export function App() {
           multi={multi}
           averaging={averaging}
           onSelect={selectMesh}
+          onHoverMesh={setHoveredKey}
           onToggleRole={assignRole}
           onToggleMulti={toggleMultiMesh}
           onSetAveraging={switchAveraging}
@@ -482,10 +520,13 @@ export function App() {
           multi={multi}
           averaging={averaging}
           onSelect={selectMesh}
+          onHoverMesh={setHoveredKey}
           onToggleRole={assignRole}
           onToggleMulti={toggleMultiMesh}
           onRename={renameEditable}
           onRemove={removeEditable}
+          expansion={expansion}
+          onExpand={expandShown}
         />
         {editingMesh && (
           <BrushPanel
@@ -503,6 +544,7 @@ export function App() {
           hasProbeArea={Boolean(probeArea)}
           hasComparison={Boolean(comparison)}
           hasAverage={Boolean(average)}
+          isEditing={isEditing}
         />
         {hasRoles(roles) && <ComparisonInfo a={aEntry} b={bEntry} comparison={comparison} stats={diffStats} />}
         {multi.length > 0 && (
@@ -570,6 +612,8 @@ export function App() {
                 average={average}
                 pull={pull}
                 brush={sceneBrush}
+                pointMarks={shownMarks}
+                measuredArea={shownMeasuredArea}
                 options={options}
                 onHover={setHover}
               />
@@ -584,6 +628,8 @@ export function App() {
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
                 brush={showDiffMap || showAverageMap ? null : sceneBrush}
+                pointMarks={showDiffMap || showAverageMap ? null : shownMarks}
+                measuredArea={showDiffMap || showAverageMap ? null : shownMeasuredArea}
                 onHover={setHover}
               />
             )}
@@ -617,6 +663,9 @@ export function App() {
                   </div>
                 ))}
               </div>
+            )}
+            {shownEditable && options.showProbePoints && !showDiffMap && !showAverageMap && (
+              <PointKey expanded={Boolean(shownMeasuredArea)} ghosts={options.view === '3d'} />
             )}
             {hover && readout && (readout.z !== null || readout.compared || readout.averaged) && (
               <div className="readout">
@@ -667,7 +716,9 @@ export function App() {
         )}
 
         {dragging && <div className="drop-overlay">Drop config file(s) to load their meshes</div>}
-        {showDataTable && shownEditable && <DataTable profile={shownEditable.profile} onClose={closeDataTable} />}
+        {showDataTable && shownEditable && (
+          <DataTable profile={shownEditable.profile} expansionNote={expansionNote} onClose={closeDataTable} />
+        )}
       </main>
     </div>
   );

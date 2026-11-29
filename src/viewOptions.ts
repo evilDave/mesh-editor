@@ -10,6 +10,8 @@ export interface ViewOptions {
   scaleGradient: boolean;
   showMeshBounds: boolean;
   showProbeArea: boolean;
+  /** Physical bed edges and a 10 mm grid draped over the main mesh */
+  showBedOverlay: boolean;
   zScale: number;
 }
 
@@ -24,5 +26,6 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   scaleGradient: true,
   showMeshBounds: true,
   showProbeArea: true,
+  showBedOverlay: true,
   zScale: 150,
 };

@@ -6,9 +6,11 @@ interface Props {
   hasProbeArea: boolean;
   hasComparison: boolean;
   hasAverage?: boolean;
+  /** The bed overlay only helps while brushing an editable mesh */
+  isEditing?: boolean;
 }
 
-export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison, hasAverage = false }: Props) {
+export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison, hasAverage = false, isEditing = false }: Props) {
   const set = <K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) => onChange({ ...options, [key]: value });
 
   const toggle = (key: keyof ViewOptions, label: string, disabled = false) => (
@@ -44,6 +46,7 @@ export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison,
         {toggle('scaleGradient', 'Scale gradient')}
         {toggle('showFlat', 'Flat plane')}
         {toggle('showMeshBounds', 'Mesh area')}
+        {toggle('showBedOverlay', 'Bed overlay', !isEditing)}
         {toggle('showProbeArea', 'Probe reachable area', !hasProbeArea)}
         {toggle('showEquality', hasAverage ? 'Zero plane' : 'Plane of equality', !hasComparison && !hasAverage)}
       </div>
