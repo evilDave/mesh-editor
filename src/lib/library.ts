@@ -1,6 +1,6 @@
 import { parseKlipperConfig, type BedMeshProfile, type ParsedConfig, type ProbeInfo, type Rect } from './klipperConfig';
 
-export type FileSource = 'command line' | 'dropped' | 'opened';
+export type FileSource = 'command line' | 'dropped' | 'opened' | 'editable';
 
 export interface LoadedFile {
   id: string;

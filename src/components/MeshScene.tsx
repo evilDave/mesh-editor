@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html, Line, OrbitControls } from '@react-three/drei';
 import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolate';
 import { colourForValue, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
-import { MULTI_TINT, ROLE_TINT, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
+import { MULTI_TINT, ROLE_TINT, sampleGrid, type CompareRole, type GridSet, type MeshComparison } from '../lib/compare';
+import { BRUSH_TINT, SPOT_OPACITY, brushExponent, brushReaches, type BrushSettings } from '../lib/brush';
+import type { Airbrush, BrushPoint } from '../useAirbrush';
 import type { ViewOptions } from '../viewOptions';
 import { PlusTag, RoleTag } from './RoleTag';
 
@@ -31,6 +33,12 @@ export interface AverageMesh {
   zRange: { min: number; max: number };
 }
 
+export interface SceneBrush {
+  settings: BrushSettings;
+  pull: boolean;
+  airbrush: Airbrush;
+}
+
 export interface SceneProps {
   /** Mesh shown opaque in the height palette; null when only comparison meshes are visible */
   surface: MeshGrid | null;
@@ -52,6 +60,8 @@ export interface SceneProps {
   average?: AverageMesh | null;
   /** Newest averaged mesh against the average of the others, showing which way it pulls the average */
   pull?: { probed: GridSet; range: ColourRange } | null;
+  /** Present when the shown mesh is editable; left button paints instead of orbiting while any of the brush is over the mesh */
+  brush?: SceneBrush | null;
   options: ViewOptions;
   onHover: (point: PointValue | null) => void;
 }
@@ -64,20 +74,64 @@ const AXIS_TITLE_LIFT_MM = 10;
 const STACK_GAP_MM = 22;
 const EQUALITY_COLOUR = '#7ee787';
 
+const NO_MOUSE_ACTION = -1 as THREE.MOUSE;
+
 function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps: unknown[]): T {
   const value = useMemo(factory, deps);
   useEffect(() => () => value.dispose(), [value]);
   return value;
 }
 
+// Weight is worked out per fragment so the spot stays round however coarse the mesh is
+function createSpotMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uCentre: { value: new THREE.Vector2() },
+      uRadius: { value: 1 },
+      uExponent: { value: 1 },
+      uColour: { value: new THREE.Color() },
+      uVisible: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vBed;
+      void main() {
+        vBed = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec2 uCentre;
+      uniform float uRadius;
+      uniform float uExponent;
+      uniform vec3 uColour;
+      uniform float uVisible;
+      varying vec2 vBed;
+      void main() {
+        float reach = distance(vBed, uCentre) / uRadius;
+        if (reach >= 1.0 || uVisible <= 0.0) discard;
+        float weight = 1.0 - smoothstep(0.0, 1.0, pow(reach, uExponent));
+        gl_FragColor = vec4(uColour, weight * ${SPOT_OPACITY.toFixed(3)});
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+}
+
 /** Without a tint the surface is coloured by height; with one it is drawn as a translucent ghost that ignores the pointer */
-function Surface({ grid, zScale, colourRange, wireframe, onHover, tint }: {
+function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, meshRef, spot }: {
   grid: MeshGrid;
   zScale: number;
   colourRange?: ColourRange;
   wireframe: boolean;
   onHover?: SceneProps['onHover'];
   tint?: string;
+  meshRef?: React.Ref<THREE.Mesh>;
+  /** Brush spot drawn over the surface while editing */
+  spot?: THREE.ShaderMaterial | null;
 }) {
   const geometry = useDisposable(() => {
     const { xCount, yCount } = grid;
@@ -152,9 +206,10 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover, tint }: {
 
   return (
     <group>
-      <mesh geometry={geometry} onPointerMove={handleMove} onPointerOut={() => onHover?.(null)}>
+      <mesh ref={meshRef} geometry={geometry} onPointerMove={handleMove} onPointerOut={() => onHover?.(null)}>
         <meshLambertMaterial vertexColors side={THREE.DoubleSide} />
       </mesh>
+      {spot && <mesh geometry={geometry} material={spot} renderOrder={3} raycast={() => null} />}
       {wireframe && (
         <lineSegments geometry={gridLines}>
           <lineBasicMaterial color="#000000" transparent opacity={0.35} />
@@ -162,6 +217,106 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover, tint }: {
       )}
     </group>
   );
+}
+
+const PLANE_REFINEMENTS = 3;
+
+/**
+ * Follows the pointer over the whole canvas rather than just the surface, so the brush engages with only its edge over
+ * the mesh, and a held stroke keeps tracking off the mesh and outside the canvas until the button is released
+ */
+function BrushController({ grid, zScale, heightShift, brush, spot, surfaceRef, onEngagedChange }: {
+  grid: MeshGrid;
+  zScale: number;
+  heightShift: number;
+  brush: SceneBrush;
+  spot: THREE.ShaderMaterial;
+  surfaceRef: React.RefObject<THREE.Mesh | null>;
+  onEngagedChange: (engaged: boolean) => void;
+}) {
+  const { camera, gl } = useThree();
+  const latest = useRef({ grid, zScale, heightShift, brush, onEngagedChange });
+  useEffect(() => {
+    latest.current = { grid, zScale, heightShift, brush, onEngagedChange };
+  });
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const target = new THREE.Vector3();
+    let engaged = false;
+
+    // Off the surface, the ray meets a level plane at the height of the nearest part of the mesh
+    const locate = (clientX: number, clientY: number): BrushPoint | null => {
+      const { grid: area, zScale: scale, heightShift: shift } = latest.current;
+      const rect = canvas.getBoundingClientRect();
+      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = surfaceRef.current ? raycaster.intersectObject(surfaceRef.current, false)[0] : undefined;
+      if (hit) return { x: hit.point.x, y: hit.point.y };
+      let z = shift;
+      for (let i = 0; i < PLANE_REFINEMENTS; i++) {
+        plane.constant = -z;
+        if (!raycaster.ray.intersectPlane(plane, target)) return null;
+        z = sampleGrid(area, target.x, target.y) * scale + shift;
+      }
+      return { x: target.x, y: target.y };
+    };
+
+    /** Returns whether the brush reaches the mesh, which is what allows a stroke to start */
+    const show = (point: BrushPoint | null, overCanvas: boolean) => {
+      const { grid: area, brush: current } = latest.current;
+      const reaches = Boolean(point && overCanvas && brushReaches(point.x, point.y, area, current.settings));
+      const next = reaches || current.airbrush.active();
+      if (point) (spot.uniforms.uCentre.value as THREE.Vector2).set(point.x, point.y);
+      spot.uniforms.uVisible.value = point && next ? 1 : 0;
+      current.airbrush.hover(point);
+      if (next !== engaged) {
+        engaged = next;
+        latest.current.onEngagedChange(next);
+      }
+      return reaches;
+    };
+
+    const track = (event: PointerEvent) => {
+      const over = event.target === canvas;
+      show(over || latest.current.brush.airbrush.active() ? locate(event.clientX, event.clientY) : null, over);
+    };
+
+    // The orbit controls listen further up the tree, so stopping the press here keeps a stroke from moving the camera
+    const press = (event: PointerEvent) => {
+      if (event.button !== 0 && event.button !== 2) return;
+      if (!show(locate(event.clientX, event.clientY), true)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      latest.current.brush.airbrush.press(event.button === 2, event.ctrlKey || event.metaKey);
+    };
+
+    // The airbrush ends the stroke in its own pointerup handler, so re-check once that has run
+    const release = (event: PointerEvent) => setTimeout(() => track(event), 0);
+
+    const leave = () => {
+      if (!latest.current.brush.airbrush.active()) show(null, false);
+    };
+
+    window.addEventListener('pointermove', track);
+    window.addEventListener('pointerup', release);
+    canvas.addEventListener('pointerdown', press);
+    canvas.addEventListener('pointerleave', leave);
+    return () => {
+      window.removeEventListener('pointermove', track);
+      window.removeEventListener('pointerup', release);
+      canvas.removeEventListener('pointerdown', press);
+      canvas.removeEventListener('pointerleave', leave);
+      spot.uniforms.uVisible.value = 0;
+      latest.current.brush.airbrush.hover(null);
+      latest.current.onEngagedChange(false);
+    };
+  }, [camera, gl, spot, surfaceRef]);
+
+  return null;
 }
 
 /** Vertical links from A to B at each of A's probe points, coloured by the signed difference */
@@ -357,10 +512,28 @@ export function MeshScene({
   multiGhosts = [],
   average = null,
   pull = null,
+  brush = null,
   options,
   onHover,
 }: SceneProps) {
   const { zScale } = options;
+  const [brushEngaged, setBrushEngaged] = useState(false);
+  const painting = Boolean(brush && brushEngaged);
+  const surfaceRef = useRef<THREE.Mesh>(null);
+  const spot = useDisposable(createSpotMaterial, []);
+  const settings = brush?.settings;
+  const pullUp = Boolean(brush?.pull);
+  useEffect(() => {
+    if (!settings) {
+      spot.uniforms.uVisible.value = 0;
+      return;
+    }
+    spot.uniforms.uRadius.value = settings.radius;
+    spot.uniforms.uExponent.value = brushExponent(settings);
+  }, [spot, settings]);
+  useEffect(() => {
+    (spot.uniforms.uColour.value as THREE.Color).setRGB(...BRUSH_TINT[pullUp ? 'pull' : 'push'], THREE.SRGBColorSpace);
+  }, [spot, pullUp]);
   const stacked = Boolean(comparison && diffRange && diffZRange);
   const topZRange = stacked ? diffZRange : average ? average.zRange : null;
   // When stacked, the height graph drops to sit just below the difference or average graph, which keeps its own zero
@@ -376,6 +549,8 @@ export function MeshScene({
     <Canvas
       camera={{ position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3], fov: 40, near: 1, far: size * 20 }}
       onPointerMissed={() => onHover(null)}
+      onContextMenu={(event) => brush && event.preventDefault()}
+      style={painting ? { cursor: 'crosshair' } : undefined}
     >
       <color attach="background" args={['#1e2126']} />
       <ambientLight intensity={1.6} />
@@ -389,7 +564,15 @@ export function MeshScene({
 
       <group position={[0, 0, heightShift]}>
         {surface && colourRange && (
-          <Surface grid={surface} zScale={zScale} colourRange={colourRange} wireframe={options.wireframe} onHover={onHover} />
+          <Surface
+            grid={surface}
+            zScale={zScale}
+            colourRange={colourRange}
+            wireframe={options.wireframe}
+            onHover={onHover}
+            meshRef={surfaceRef}
+            spot={brush ? spot : null}
+          />
         )}
         {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} />}
         {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
@@ -427,7 +610,28 @@ export function MeshScene({
       {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
 
       <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />
-      <OrbitControls makeDefault target={centre} enableDamping dampingFactor={0.15} />
+      {brush && surface && (
+        <BrushController
+          grid={surface}
+          zScale={zScale}
+          heightShift={heightShift}
+          brush={brush}
+          spot={spot}
+          surfaceRef={surfaceRef}
+          onEngagedChange={setBrushEngaged}
+        />
+      )}
+      <OrbitControls
+        makeDefault
+        target={centre}
+        enableDamping
+        dampingFactor={0.15}
+        mouseButtons={{
+          LEFT: painting ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: painting ? NO_MOUSE_ACTION : THREE.MOUSE.PAN,
+        }}
+      />
     </Canvas>
   );
 }

@@ -17,6 +17,55 @@ interface Props {
   onRemoveFile: (fileId: string) => void;
 }
 
+export interface CompareControlsProps {
+  meshKey: string;
+  roles: RoleKeys;
+  multi: string[];
+  averaging: boolean;
+  onToggleRole: (role: CompareRole, key: string) => void;
+  onToggleMulti: (key: string) => void;
+}
+
+/** A/B buttons, or + once averaging, shown at the start of every mesh row */
+export function CompareControls({ meshKey: key, roles, multi, averaging, onToggleRole, onToggleMulti }: CompareControlsProps) {
+  const canAdd = Boolean(roles.a && roles.b);
+
+  const plusButton = () => {
+    const included = multi.includes(key);
+    return (
+      <button
+        type="button"
+        className={included ? 'role-button active' : 'role-button'}
+        style={multiTintStyle(!included || key === multi[multi.length - 1])}
+        title={included ? 'Remove from the average' : 'Add to the average'}
+        onClick={() => onToggleMulti(key)}
+      >
+        +
+      </button>
+    );
+  };
+
+  return (
+    <>
+      {averaging && plusButton()}
+      {!averaging && COMPARE_ROLES.map((role) => (
+        <button
+          key={role}
+          type="button"
+          className={roles[role] === key ? 'role-button active' : 'role-button'}
+          style={tintStyle(role)}
+          title={roles[role] === key ? `Stop comparing as ${role.toUpperCase()}` : `Compare as ${role.toUpperCase()}`}
+          onClick={() => onToggleRole(role, key)}
+        >
+          {role.toUpperCase()}
+        </button>
+      ))}
+      {!averaging && canAdd &&
+        (key === roles.a || key === roles.b ? <span className="role-spacer" /> : plusButton())}
+    </>
+  );
+}
+
 export function MeshLibrary({
   files,
   selectedKey,
@@ -31,22 +80,6 @@ export function MeshLibrary({
   onRemoveFile,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const canAdd = Boolean(roles.a && roles.b);
-
-  const plusButton = (key: string) => {
-    const included = multi.includes(key);
-    return (
-      <button
-        type="button"
-        className={included ? 'role-button active' : 'role-button'}
-        style={multiTintStyle(!included || key === multi[multi.length - 1])}
-        title={included ? 'Remove from the average' : 'Add to the average'}
-        onClick={() => onToggleMulti(key)}
-      >
-        +
-      </button>
-    );
-  };
 
   return (
     <section className="panel">
@@ -102,21 +135,14 @@ export function MeshLibrary({
               const key = meshKey(file.id, mesh.name);
               return (
                 <li key={key} className="mesh-row">
-                  {averaging && plusButton(key)}
-                  {!averaging && COMPARE_ROLES.map((role) => (
-                    <button
-                      key={role}
-                      type="button"
-                      className={roles[role] === key ? 'role-button active' : 'role-button'}
-                      style={tintStyle(role)}
-                      title={roles[role] === key ? `Stop comparing as ${role.toUpperCase()}` : `Compare as ${role.toUpperCase()}`}
-                      onClick={() => onToggleRole(role, key)}
-                    >
-                      {role.toUpperCase()}
-                    </button>
-                  ))}
-                  {!averaging && canAdd &&
-                    (key === roles.a || key === roles.b ? <span className="role-spacer" /> : plusButton(key))}
+                  <CompareControls
+                    meshKey={key}
+                    roles={roles}
+                    multi={multi}
+                    averaging={averaging}
+                    onToggleRole={onToggleRole}
+                    onToggleMulti={onToggleMulti}
+                  />
                   <button
                     type="button"
                     className={key === selectedKey ? 'mesh-item selected' : 'mesh-item'}

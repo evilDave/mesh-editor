@@ -12,9 +12,9 @@
     "dist"
   ],
   "scripts": {
-    "dev": "vite",
+    "dev": "MESH_EDITOR_CFG=samples vite",
     "build": "tsc --noEmit && vite build",
-    "start": "node bin/mesh-editor.js samples/printer.cfg",
+    "start": "node bin/mesh-editor.js samples",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepare": "vite build"

@@ -28,11 +28,32 @@ import {
   type RoleKeys,
 } from './lib/compare';
 import { DEFAULT_VIEW_OPTIONS, type ViewOptions } from './viewOptions';
+import type { BedMeshProfile, MachineInfo } from './lib/klipperConfig';
+import { DEFAULT_BRUSH, applyBrush, brushTouches, type BrushSettings } from './lib/brush';
+import {
+  EMPTY_HISTORY,
+  createEditable,
+  editableEntry,
+  editableKey,
+  isEditableKey,
+  loadEditables,
+  machineFrom,
+  profileFromGrid,
+  recordEdit,
+  saveEditables,
+  stepHistory,
+  type EditHistory,
+  type EditableMesh,
+} from './lib/editable';
+import { useAirbrush, usePullModifier } from './useAirbrush';
 import { MeshLibrary } from './components/MeshLibrary';
+import { EditableMeshes } from './components/EditableMeshes';
+import { BrushPanel } from './components/BrushPanel';
+import { DataTable } from './components/DataTable';
 import { DisplayOptions } from './components/DisplayOptions';
 import { MeshInfo } from './components/MeshInfo';
 import { ComparisonInfo, MultiComparisonInfo } from './components/ComparisonInfo';
-import { MeshScene, type AverageMesh, type Ghost, type MultiGhost } from './components/MeshScene';
+import { MeshScene, type AverageMesh, type Ghost, type MultiGhost, type SceneBrush } from './components/MeshScene';
 import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
@@ -124,6 +145,11 @@ export function App() {
   const [roles, setRoles] = useState<RoleKeys>({ a: null, b: null });
   const [multi, setMulti] = useState<string[]>([]);
   const [averaging, setAveragingMode] = useState(false);
+  const [editables, setEditables] = useState<EditableMesh[]>(loadEditables);
+  const [histories, setHistories] = useState<Record<string, EditHistory>>({});
+  const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
+  const [showDataTable, setShowDataTable] = useState(false);
+  const pullModifier = usePullModifier();
   const rolesRef = useRef(roles);
   const multiRef = useRef(multi);
   useEffect(() => {
@@ -131,6 +157,20 @@ export function App() {
     multiRef.current = multi;
   }, [roles, multi]);
   const comparing = hasRoles(roles) || multi.length > 0;
+  const hasMeshes = files.length > 0 || editables.length > 0;
+
+  // Strokes change the mesh every frame, so storage is written once things settle and again as the page closes
+  const editablesRef = useRef(editables);
+  useEffect(() => {
+    editablesRef.current = editables;
+    const timer = setTimeout(() => saveEditables(editables), 300);
+    return () => clearTimeout(timer);
+  }, [editables]);
+  useEffect(() => {
+    const flush = () => saveEditables(editablesRef.current);
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
 
   // New files never steal the current selection or interrupt a comparison; their meshes are just added to the list
   const addFiles = useCallback((loaded: LoadedFile[]) => {
@@ -209,7 +249,9 @@ export function App() {
     }
   };
 
-  const meshes = useMemo(() => listMeshes(files), [files]);
+  const fileMeshes = useMemo(() => listMeshes(files), [files]);
+  const editableMeshEntries = useMemo(() => editables.map(editableEntry), [editables]);
+  const meshes = useMemo(() => [...fileMeshes, ...editableMeshEntries], [fileMeshes, editableMeshEntries]);
   const entry = useMemo(() => meshes.find((m) => m.key === selectedKey) ?? null, [meshes, selectedKey]);
   const aEntry = useMemo(() => meshes.find((m) => m.key === roles.a) ?? null, [meshes, roles.a]);
   const bEntry = useMemo(() => meshes.find((m) => m.key === roles.b) ?? null, [meshes, roles.b]);
@@ -308,6 +350,114 @@ export function App() {
     averaged: average ? averageAt(average.surface, gridsLatest.surface, hover.x, hover.y) : null,
   };
 
+  const shownEditable = entry && isEditableKey(entry.key) ? editables.find((m) => editableKey(m.id) === entry.key) ?? null : null;
+  // Brushing needs the editable mesh on its own, with nothing compared against it
+  const editingMesh = comparing ? null : shownEditable;
+  const editingHistory = (editingMesh && histories[editingMesh.id]) || EMPTY_HISTORY;
+  const strokeRef = useRef<{ recorded: boolean } | null>(null);
+
+  const updateEditable = (id: string, change: (mesh: EditableMesh) => EditableMesh) =>
+    setEditables((previous) => previous.map((mesh) => (mesh.id === id ? change(mesh) : mesh)));
+
+  const setPoints = (id: string, points: (mesh: EditableMesh) => number[][]) =>
+    updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, points: points(mesh) }, modifiedAt: Date.now() }));
+
+  const startStroke = () => {
+    strokeRef.current = { recorded: false };
+  };
+
+  // Undo is recorded at the first dab that reaches a probe point, so strokes between points leave no empty steps
+  const dab = (x: number, y: number, amount: number) => {
+    const target = editingMesh;
+    if (!target || !brushTouches(target.profile, x, y, brushSettings)) return;
+    const stroke = strokeRef.current;
+    if (stroke && !stroke.recorded) {
+      stroke.recorded = true;
+      const before = target.profile.points;
+      setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, before) }));
+    }
+    setPoints(target.id, (mesh) => applyBrush(mesh.profile, x, y, amount, brushSettings));
+  };
+
+  // While held, the spot shows the stroke's own direction, which a right-button stroke inverts
+  const [strokePull, setStrokePull] = useState<boolean | null>(null);
+  const airbrush = useAirbrush(brushSettings.strength, startStroke, dab, setStrokePull);
+  const isEditing = Boolean(editingMesh);
+  const spotPull = strokePull ?? pullModifier;
+  const sceneBrush: SceneBrush | null = useMemo(
+    () => (isEditing ? { settings: brushSettings, pull: spotPull, airbrush } : null),
+    [isEditing, brushSettings, spotPull, airbrush],
+  );
+
+  const stepEdit = (direction: 'undo' | 'redo') => {
+    if (!editingMesh) return;
+    const step = stepHistory(editingHistory, editingMesh.profile.points, direction);
+    if (!step) return;
+    setHistories((previous) => ({ ...previous, [editingMesh.id]: step.history }));
+    setPoints(editingMesh.id, () => step.points);
+  };
+  const stepEditRef = useRef(stepEdit);
+  useEffect(() => {
+    stepEditRef.current = stepEdit;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest('input[type="text"], textarea')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' || key === 'y') {
+        event.preventDefault();
+        stepEditRef.current(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const addEditable = (profile: BedMeshProfile, origin: string, machineInfo: MachineInfo) => {
+    const mesh = createEditable(profile, origin, machineInfo, editables.map((m) => m.profile.name));
+    setEditables((previous) => [...previous, mesh]);
+    applySelection({ roles: { a: null, b: null }, multi: [], averaging });
+    setSelectedKey(editableKey(mesh.id));
+  };
+
+  const makeEntryEditable = () => {
+    if (!entry) return;
+    if (shownEditable) {
+      addEditable(shownEditable.profile, `editable mesh “${shownEditable.profile.name}”`, shownEditable.machine);
+      return;
+    }
+    addEditable(entry.profile, `${entry.profile.name} · ${entry.file.name}`, machineFrom(resolveMachine(entry, files)));
+  };
+
+  const makeAverageEditable = () => {
+    const [first] = multiEntries;
+    if (!averaged || !first) return;
+    addEditable(
+      profileFromGrid(averaged.probed, 'average', first.profile),
+      `average of ${multiEntries.map((m) => `${m.profile.name} (${m.file.name})`).join(', ')}`,
+      machineFrom(resolveMachine(first, files)),
+    );
+  };
+
+  const renameEditable = (id: string, name: string) =>
+    updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, name }, modifiedAt: Date.now() }));
+
+  const removeEditable = (id: string) => {
+    const key = editableKey(id);
+    const remainingMulti = multi.filter((k) => k !== key);
+    setEditables((previous) => previous.filter((mesh) => mesh.id !== id));
+    setHistories(({ [id]: _removed, ...rest }) => rest);
+    applySelection({
+      roles: { a: roles.a === key ? null : roles.a, b: roles.b === key ? null : roles.b },
+      multi: remainingMulti,
+      averaging: averaging && (remainingMulti.length > 0 || !multi.includes(key)),
+    });
+    if (selectedKey === key) setSelectedKey(null);
+  };
+
+  const closeDataTable = useCallback(() => setShowDataTable(false), []);
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -325,6 +475,28 @@ export function App() {
           onOpenFiles={(list) => openFiles(list, 'opened')}
           onRemoveFile={removeFile}
         />
+        <EditableMeshes
+          meshes={editables}
+          selectedKey={selectedKey}
+          roles={roles}
+          multi={multi}
+          averaging={averaging}
+          onSelect={selectMesh}
+          onToggleRole={assignRole}
+          onToggleMulti={toggleMultiMesh}
+          onRename={renameEditable}
+          onRemove={removeEditable}
+        />
+        {editingMesh && (
+          <BrushPanel
+            brush={brushSettings}
+            onChange={setBrushSettings}
+            canUndo={editingHistory.undo.length > 0}
+            canRedo={editingHistory.redo.length > 0}
+            onUndo={() => stepEdit('undo')}
+            onRedo={() => stepEdit('redo')}
+          />
+        )}
         <DisplayOptions
           options={options}
           onChange={setOptions}
@@ -351,6 +523,17 @@ export function App() {
           </div>
           {options.view === '3d' && (
             <button type="button" onClick={() => setViewResets((n) => n + 1)}>Reset view</button>
+          )}
+          {entry && (
+            <button type="button" onClick={makeEntryEditable}>
+              {shownEditable ? 'Duplicate' : 'Make editable'}
+            </button>
+          )}
+          {average && (
+            <button type="button" onClick={makeAverageEditable}>Make average editable</button>
+          )}
+          {shownEditable && (
+            <button type="button" onClick={() => setShowDataTable(true)}>Data table</button>
           )}
           {entry && (
             <span className="toolbar-title">
@@ -386,6 +569,7 @@ export function App() {
                 multiGhosts={multiGhosts}
                 average={average}
                 pull={pull}
+                brush={sceneBrush}
                 options={options}
                 onHover={setHover}
               />
@@ -399,6 +583,7 @@ export function App() {
                 options={options}
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
+                brush={showDiffMap || showAverageMap ? null : sceneBrush}
                 onHover={setHover}
               />
             )}
@@ -472,9 +657,9 @@ export function App() {
         ) : (
           <div className="empty">
             <p>
-              {files.length && averaging
+              {hasMeshes && averaging
                 ? 'Use + to add meshes to the average.'
-                : files.length
+                : hasMeshes
                   ? 'Select a mesh from the list, or use A and B to compare two, then + to average more.'
                   : 'Drop a Klipper printer.cfg here to visualise its bed meshes.'}
             </p>
@@ -482,6 +667,7 @@ export function App() {
         )}
 
         {dragging && <div className="drop-overlay">Drop config file(s) to load their meshes</div>}
+        {showDataTable && shownEditable && <DataTable profile={shownEditable.profile} onClose={closeDataTable} />}
       </main>
     </div>
   );

@@ -4,7 +4,7 @@ import { parseKlipperConfig, type BedMeshProfile } from './klipperConfig';
 import { interpolatedGrid } from './interpolate';
 import { computeStats } from './meshStats';
 
-const sample = readFileSync(new URL('../../samples/printer.cfg', import.meta.url), 'utf8');
+const sample = readFileSync(new URL('./__fixtures__/printer.cfg', import.meta.url), 'utf8');
 
 describe('parseKlipperConfig', () => {
   const config = parseKlipperConfig(sample);

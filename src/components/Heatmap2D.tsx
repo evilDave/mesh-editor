@@ -4,6 +4,9 @@ import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
 import { MULTI_TINT, ROLE_TINT, type CompareRole } from '../lib/compare';
+import { BRUSH_TINT, SPOT_OPACITY, brushReaches, brushWeight } from '../lib/brush';
+import type { BrushPoint } from '../useAirbrush';
+import type { SceneBrush } from './MeshScene';
 import type { ViewOptions } from '../viewOptions';
 
 export interface RoleOutline {
@@ -25,12 +28,15 @@ interface Props {
   options: ViewOptions;
   outlines?: RoleOutline[];
   multiOutlines?: MultiOutline[];
+  /** Present when the shown mesh is editable */
+  brush?: SceneBrush | null;
   onHover: (point: PointValue | null) => void;
 }
 
 // Right padding leaves room for the colour legend overlay
 const PADDING = { left: 56, right: 110, top: 24, bottom: 48 };
 const MIN_CELL_FOR_VALUES = 38;
+const SPOT_GRADIENT_STOPS = 24;
 
 interface Layout {
   scale: number;
@@ -52,10 +58,11 @@ function computeLayout(bed: Rect, width: number, height: number): Layout {
   };
 }
 
-export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], multiOutlines = [], onHover }: Props) {
+export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, options, outlines = [], multiOutlines = [], brush = null, onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [brushPoint, setBrushPoint] = useState<BrushPoint | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -197,7 +204,70 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
     ctx.textAlign = 'center';
     ctx.fillText('Y (mm)', 0, 0);
     ctx.restore();
+
+    // Clipped to the mesh to match the 3D spot, which is drawn on the surface itself
+    if (brush && brushPoint) {
+      const [r, g, b] = BRUSH_TINT[brush.pull ? 'pull' : 'push'].map((c) => Math.round(c * 255));
+      const cx = px(brushPoint.x);
+      const cy = py(brushPoint.y);
+      const radius = brush.settings.radius * layout.scale;
+      const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      for (let k = 0; k <= SPOT_GRADIENT_STOPS; k++) {
+        const t = k / SPOT_GRADIENT_STOPS;
+        const alpha = brushWeight(t * brush.settings.radius, brush.settings) * SPOT_OPACITY;
+        gradient.addColorStop(t, `rgba(${r}, ${g}, ${b}, ${alpha})`);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px(surface.minX), py(surface.maxY), (surface.maxX - surface.minX) * layout.scale, (surface.maxY - surface.minY) * layout.scale);
+      ctx.clip();
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   });
+
+  const toBed = (clientX: number, clientY: number): BrushPoint => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    return {
+      x: bed.minX + (clientX - rect.left - layout.left) / layout.scale,
+      y: bed.maxY - (clientY - rect.top - layout.top) / layout.scale,
+    };
+  };
+
+  // Tracked on the window so a held stroke keeps following the pointer off the mesh and outside the canvas
+  const hasBrush = Boolean(brush);
+  const latest = useRef({ toBed, surface, brush });
+  useEffect(() => {
+    latest.current = { toBed, surface, brush };
+  });
+  useEffect(() => {
+    if (!hasBrush) {
+      setBrushPoint(null);
+      return;
+    }
+    const update = (event: PointerEvent) => {
+      const { toBed: locate, surface: area, brush: current } = latest.current;
+      if (!current || !canvasRef.current) return;
+      const over = event.target === canvasRef.current;
+      const active = current.airbrush.active();
+      const point = over || active ? locate(event.clientX, event.clientY) : null;
+      const reaches = Boolean(point && over && brushReaches(point.x, point.y, area, current.settings));
+      current.airbrush.hover(point);
+      setBrushPoint(point && (reaches || active) ? point : null);
+    };
+    // The airbrush ends the stroke in its own pointerup handler, so re-check once that has run
+    const release = (event: PointerEvent) => setTimeout(() => update(event), 0);
+    window.addEventListener('pointermove', update);
+    window.addEventListener('pointerup', release);
+    return () => {
+      window.removeEventListener('pointermove', update);
+      window.removeEventListener('pointerup', release);
+      latest.current.brush?.airbrush.hover(null);
+    };
+  }, [hasBrush]);
 
   const handleMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -212,13 +282,27 @@ export function Heatmap2D({ surface, probed, bed, probeArea, colourRange, option
     onHover({ x: nearest.x, y: nearest.y, z: nearest.z });
   };
 
+  const handleDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!brush || (event.button !== 0 && event.button !== 2)) return;
+    const point = toBed(event.clientX, event.clientY);
+    if (!brushReaches(point.x, point.y, surface, brush.settings)) return;
+    event.preventDefault();
+    brush.airbrush.hover(point);
+    brush.airbrush.press(event.button === 2, event.ctrlKey || event.metaKey);
+  };
+
   return (
     <div ref={containerRef} className="heatmap">
       <canvas
         ref={canvasRef}
-        style={{ width: size.width, height: size.height }}
+        style={{ width: size.width, height: size.height, cursor: brush && brushPoint ? 'crosshair' : undefined }}
         onMouseMove={handleMove}
-        onMouseLeave={() => onHover(null)}
+        onMouseLeave={() => {
+          onHover(null);
+          if (brush && !brush.airbrush.active()) setBrushPoint(null);
+        }}
+        onMouseDown={handleDown}
+        onContextMenu={(event) => brush && event.preventDefault()}
       />
     </div>
   );

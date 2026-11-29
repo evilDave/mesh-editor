@@ -24,9 +24,10 @@ const MIME_TYPES = {
   '.map': 'application/json',
 };
 
-const usage = `Usage: mesh-editor [options] <printer.cfg> [more.cfg ...]
+const usage = `Usage: mesh-editor [options] <printer.cfg | folder> [more.cfg | folder ...]
 
 Visualise Klipper bed meshes stored in printer.cfg files.
+A folder loads every .cfg file directly inside it, re-read on each browser reload.
 
 Options:
   -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, increments if busy)
@@ -53,8 +54,9 @@ if (!existsSync(path.join(distDir, 'index.html'))) {
 }
 
 const cfgPaths = positionals.map((p) => path.resolve(p));
+let initialFiles = [];
 try {
-  await loadConfigFiles(cfgPaths);
+  initialFiles = await loadConfigFiles(cfgPaths);
 } catch (error) {
   console.error(`mesh-editor: ${error.message}`);
   process.exit(1);
@@ -107,7 +109,7 @@ function listen(port, attemptsLeft) {
   server.listen(port, '127.0.0.1', () => {
     const url = `http://localhost:${port}/`;
     console.log(`mesh-editor running at ${url}`);
-    cfgPaths.forEach((p) => console.log(`  loaded ${p}`));
+    initialFiles.forEach((file) => console.log(`  loaded ${file.path}`));
     console.log('Press Ctrl+C to stop.');
     if (!values['no-open']) openBrowser(url);
   });

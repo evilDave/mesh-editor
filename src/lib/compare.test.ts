@@ -4,7 +4,7 @@ import { parseKlipperConfig } from './klipperConfig';
 import { interpolatedGrid, probedGrid, type MeshGrid } from './interpolate';
 import { averageAt, averageMeshes, compareMeshes, deviationFrom, overlapArea, probedAgainst, sampleGrid, setAveraging, toggleMulti, toggleRole } from './compare';
 
-const sample = readFileSync(new URL('../../samples/printer.cfg', import.meta.url), 'utf8');
+const sample = readFileSync(new URL('./__fixtures__/printer.cfg', import.meta.url), 'utf8');
 
 const plane = (rect: { minX: number; maxX: number; minY: number; maxY: number }, count: number, z: (x: number, y: number) => number): MeshGrid => ({
   ...rect,

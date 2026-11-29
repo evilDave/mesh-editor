@@ -1,10 +1,28 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
+const CONFIG_EXTENSION = '.cfg';
+
+// Folders expand to the config files directly inside them, so new files show up on the next reload
+export async function expandConfigPaths(paths) {
+  const lists = await Promise.all(
+    paths.map(async (entryPath) => {
+      const fullPath = path.resolve(entryPath);
+      if (!(await stat(fullPath)).isDirectory()) return [fullPath];
+      const entries = await readdir(fullPath, { withFileTypes: true });
+      return entries
+        .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && path.extname(entry.name).toLowerCase() === CONFIG_EXTENSION)
+        .map((entry) => path.join(fullPath, entry.name))
+        .sort();
+    }),
+  );
+  return [...new Set(lists.flat())];
+}
+
 export async function loadConfigFiles(paths) {
+  const filePaths = await expandConfigPaths(paths);
   return Promise.all(
-    paths.map(async (filePath) => {
-      const fullPath = path.resolve(filePath);
+    filePaths.map(async (fullPath) => {
       const [content, info] = await Promise.all([readFile(fullPath, 'utf8'), stat(fullPath)]);
       return { name: path.basename(fullPath), path: fullPath, lastModified: info.mtimeMs, content };
     }),

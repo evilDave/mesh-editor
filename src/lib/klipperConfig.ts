@@ -189,6 +189,30 @@ function extractProbe(sections: SectionMap): ProbeInfo | null {
   };
 }
 
+// Klipper writes these through Python's str(), so whole floats keep a trailing ".0"
+const pyFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+/** The profile as Klipper's SAVE_CONFIG writes it, ready to paste into the auto-saved block of printer.cfg */
+export function formatMeshProfile(profile: BedMeshProfile): string {
+  const lines = [
+    `[bed_mesh ${profile.name}]`,
+    `version = ${profile.version}`,
+    'points =',
+    ...profile.points.map((row) => `\t${row.map((z) => z.toFixed(6)).join(', ')}`),
+    `min_x = ${pyFloat(profile.minX)}`,
+    `max_x = ${pyFloat(profile.maxX)}`,
+    `min_y = ${pyFloat(profile.minY)}`,
+    `max_y = ${pyFloat(profile.maxY)}`,
+    `x_count = ${profile.xCount}`,
+    `y_count = ${profile.yCount}`,
+    `mesh_x_pps = ${profile.xPps}`,
+    `mesh_y_pps = ${profile.yPps}`,
+    `algo = ${profile.algo}`,
+    `tension = ${profile.tension}`,
+  ];
+  return lines.map((line) => `#*# ${line}`).join('\n');
+}
+
 export function parseKlipperConfig(text: string): ParsedConfig {
   const lines = text.split(/\r?\n/);
   const markerIndex = lines.findIndex(isSaveConfigMarker);

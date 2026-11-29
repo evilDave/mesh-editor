@@ -39,6 +39,83 @@ button:hover {
   background: #343a44;
 }
 
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+  background: #2a2f37;
+}
+
+input[type='text'] {
+  font: inherit;
+  color: var(--text);
+  background: #14171b;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+input[type='text']:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.button-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editable-details {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.brush-hint {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.dialog h2 {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 12px 0 0;
+}
+
+.data-table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  background: #14171b;
+  border-radius: 4px;
+  font-size: 12px;
+  tab-size: 4;
+  user-select: text;
+}
+
 .app {
   display: grid;
   grid-template-columns: 340px 1fr;
