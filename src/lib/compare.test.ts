@@ -43,10 +43,10 @@ describe('toggleMulti', () => {
     expect(toggleMulti(toggleMulti(three, 'm4'), 'm2').multi).toEqual(['m1', 'm3', 'm4']);
   });
 
-  it('keeps averaging down to one mesh and stops once none remain', () => {
+  it('keeps averaging down to one mesh and after none remain', () => {
     const one = toggleMulti(toggleMulti(toggleMulti(pair, 'm3'), 'm1'), 'm2');
     expect(one).toEqual({ roles: { a: null, b: null }, multi: ['m3'], averaging: true });
-    expect(toggleMulti(one, 'm3')).toEqual({ roles: { a: null, b: null }, multi: [], averaging: false });
+    expect(toggleMulti(one, 'm3')).toEqual({ roles: { a: null, b: null }, multi: [], averaging: true });
   });
 
   it('builds an average from nothing', () => {
@@ -99,6 +99,14 @@ describe('averageMeshes', () => {
     expect(averageAt(average, b, 0, 50)).toEqual({ average: 0.05, latest: null, diff: null });
     expect(averageAt(average, b, 75, 50)?.average).toBeCloseTo(0.1, 10);
     expect(averageAt(average, b, 150, 50)?.diff).toBeCloseTo(0.05, 10);
+  });
+
+  it('keeps the resolution of the mesh with the most points, whatever the order', () => {
+    const rect = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
+    const coarse = plane(rect, 5, () => 0);
+    const fine = plane(rect, 7, () => 0.1);
+    expect(averageMeshes([coarse, fine])).toMatchObject({ xCount: 7, yCount: 7 });
+    expect(averageMeshes([fine, coarse])).toMatchObject({ xCount: 7, yCount: 7 });
   });
 
   it('measures probe points against a reference surface', () => {

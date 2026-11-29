@@ -172,7 +172,6 @@ export function editableEntry(mesh: EditableMesh): MeshEntry {
     name: `Editable (from ${mesh.origin})`,
     lastModified: mesh.modifiedAt,
     loadedAt: mesh.createdAt,
-    source: 'editable',
     config: { sections: {}, machine: mesh.machine, meshes: [mesh.profile], warnings: [] },
   };
   const entry: MeshEntry = { key: editableKey(mesh.id), file, profile: mesh.profile };

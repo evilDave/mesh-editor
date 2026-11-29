@@ -50,11 +50,11 @@ export function setAveraging(selection: CompareSelection, averaging: boolean): C
   return { roles: { a: selection.multi[0] ?? null, b: selection.multi[1] ?? null }, multi: [], averaging };
 }
 
-/** Choosing a third mesh for A/B starts averaging, which carries on until no meshes remain */
+/** Choosing a third mesh for A/B starts averaging, which carries on until switched back, even with no meshes left */
 export function toggleMulti(selection: CompareSelection, key: string): CompareSelection {
   const current = selection.averaging ? selection.multi : roleKeys(selection.roles);
   const multi = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
-  return { roles: { a: null, b: null }, multi, averaging: multi.length > 0 };
+  return { roles: { a: null, b: null }, multi, averaging: true };
 }
 
 /** Moves an averaged mesh to the end so it becomes the latest; other meshes are left alone */
@@ -187,12 +187,12 @@ function distanceTo(grid: MeshGrid, x: number, y: number): number {
   return Math.hypot(Math.max(grid.minX - x, 0, x - grid.maxX), Math.max(grid.minY - y, 0, y - grid.maxY));
 }
 
-/** Mean of the meshes covering each point, over the area any of them covers, at the first mesh's resolution */
+/** Mean of the meshes covering each point, over the area any of them covers, at the resolution of the mesh with the most points */
 export function averageMeshes(grids: MeshGrid[]): MeshGrid {
-  const [first] = grids;
+  const largest = grids.reduce((best, grid) => (grid.xCount * grid.yCount > best.xCount * best.yCount ? grid : best));
   const area = unionArea(grids);
-  const xCount = resampledCount(area.maxX - area.minX, first.minX, first.maxX, first.xCount);
-  const yCount = resampledCount(area.maxY - area.minY, first.minY, first.maxY, first.yCount);
+  const xCount = resampledCount(area.maxX - area.minX, largest.minX, largest.maxX, largest.xCount);
+  const yCount = resampledCount(area.maxY - area.minY, largest.minY, largest.maxY, largest.yCount);
   const average: MeshGrid = { ...area, xCount, yCount, values: [] };
   for (let j = 0; j < yCount; j++) {
     const row: number[] = [];

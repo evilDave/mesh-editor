@@ -151,6 +151,7 @@ input[type='text']:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
@@ -160,6 +161,10 @@ input[type='text']:focus {
   letter-spacing: 0.06em;
   color: var(--muted);
   margin: 0;
+}
+
+.panel-header h2 {
+  margin-right: auto;
 }
 
 .panel h3 {
@@ -184,7 +189,8 @@ input[type='text']:focus {
   font-size: 12px;
 }
 
-.file-group + .file-group {
+.file-group + .file-group,
+.compare-mode + .file-group {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--panel-border);
@@ -275,6 +281,9 @@ input[type='text']:focus {
 }
 
 .compare-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
@@ -519,14 +528,20 @@ input[type='text']:focus {
   border: 1px solid #d04030;
 }
 
+.drop-target {
+  position: relative;
+}
+
 .drop-overlay {
   position: absolute;
-  inset: 12px;
+  inset: 0;
   display: grid;
   place-items: center;
+  padding: 12px;
+  text-align: center;
   border: 2px dashed var(--accent);
-  border-radius: 10px;
+  border-radius: 6px;
   background: rgba(33, 150, 243, 0.12);
-  font-size: 18px;
+  font-size: 14px;
   pointer-events: none;
 }

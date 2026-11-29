@@ -5,7 +5,6 @@ import {
   preferredMesh,
   probeReachableArea,
   resolveMachine,
-  type FileSource,
   type LoadedFile,
   type MeshEntry,
 } from './lib/library';
@@ -75,46 +74,27 @@ interface ServedFile {
   content: string;
 }
 
-async function readBrowserFiles(list: File[], source: FileSource): Promise<LoadedFile[]> {
+async function readBrowserFiles(list: File[]): Promise<LoadedFile[]> {
   return Promise.all(
-    list.map(async (file) =>
-      createLoadedFile({ name: file.name, lastModified: file.lastModified, content: await file.text() }, source),
-    ),
+    list.map(async (file) => createLoadedFile({ name: file.name, lastModified: file.lastModified, content: await file.text() })),
   );
 }
 
-function useWindowFileDrop(onDrop: (files: File[]) => void) {
-  const [dragging, setDragging] = useState(false);
-
+// Files dropped outside the meshes panel would otherwise be opened by the browser, losing the session
+function useStrayDropGuard() {
   useEffect(() => {
-    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
-    const over = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+    const refuse = (event: DragEvent) => {
+      if (event.defaultPrevented || !Array.from(event.dataTransfer?.types ?? []).includes('Files')) return;
       event.preventDefault();
-      setDragging(true);
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
     };
-    const leave = (event: DragEvent) => {
-      if (event.relatedTarget === null) setDragging(false);
-    };
-    const drop = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      setDragging(false);
-      onDrop(Array.from(event.dataTransfer?.files ?? []));
-    };
-    window.addEventListener('dragenter', over);
-    window.addEventListener('dragover', over);
-    window.addEventListener('dragleave', leave);
-    window.addEventListener('drop', drop);
+    window.addEventListener('dragover', refuse);
+    window.addEventListener('drop', refuse);
     return () => {
-      window.removeEventListener('dragenter', over);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('dragleave', leave);
-      window.removeEventListener('drop', drop);
+      window.removeEventListener('dragover', refuse);
+      window.removeEventListener('drop', refuse);
     };
-  }, [onDrop]);
-
-  return dragging;
+  }, []);
 }
 
 function useMeshGrids(entry: MeshEntry | null, mode: ViewOptions['surface']) {
@@ -143,6 +123,12 @@ function nearestPointZ(grid: MeshGrid, x: number, y: number): number | null {
 }
 
 const hasRoles = (roles: RoleKeys) => Boolean(roles.a || roles.b);
+const NO_ROLES: RoleKeys = { a: null, b: null };
+// Editable meshes are left behind when A and B carry over into an average
+const averageableRoles = (roles: RoleKeys): RoleKeys => ({
+  a: roles.a && !isEditableKey(roles.a) ? roles.a : null,
+  b: roles.b && !isEditableKey(roles.b) ? roles.b : null,
+});
 const signed = (value: number, digits: number) => `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
 
 export function App() {
@@ -195,6 +181,11 @@ export function App() {
 
   // Clicking the shown mesh again only hides it while A or B remain to look at; A and B only ever appear as ghosts
   const selectMesh = (key: string) => {
+    if (isEditableKey(key)) {
+      applySelection({ roles: NO_ROLES, multi: [], averaging });
+      setSelectedKey(key);
+      return;
+    }
     if (multi.includes(key)) {
       setMulti(makeLatest(multi, key));
       return;
@@ -216,25 +207,30 @@ export function App() {
   };
 
   const toggleMultiMesh = (key: string) => {
-    const next = toggleMulti({ roles, multi, averaging }, key);
+    const next = toggleMulti({ roles: averageableRoles(roles), multi, averaging }, key);
     applySelection(next);
     if (selectedKey === key && [next.roles.a, next.roles.b, ...next.multi].includes(key)) setSelectedKey(null);
   };
 
-  const switchAveraging = (on: boolean) => applySelection(setAveraging({ roles, multi, averaging }, on));
+  const switchAveraging = (on: boolean) =>
+    applySelection(setAveraging({ roles: on ? averageableRoles(roles) : roles, multi, averaging }, on));
+
+  const clearSelection = () => {
+    applySelection({ roles: NO_ROLES, multi: [], averaging });
+    setSelectedKey(null);
+  };
 
   const openFiles = useCallback(
-    (list: File[], source: FileSource) => {
+    (list: File[]) => {
       if (!list.length) return;
-      readBrowserFiles(list, source)
+      readBrowserFiles(list)
         .then(addFiles)
         .catch((e: Error) => setError(`Could not read file: ${e.message}`));
     },
     [addFiles],
   );
 
-  const handleDrop = useCallback((list: File[]) => openFiles(list, 'dropped'), [openFiles]);
-  const dragging = useWindowFileDrop(handleDrop);
+  useStrayDropGuard();
 
   useEffect(() => {
     let cancelled = false;
@@ -242,7 +238,7 @@ export function App() {
       .then((response) => (response.ok ? response.json() : { files: [] }))
       .then((body: { files?: ServedFile[] }) => {
         if (cancelled || !body.files?.length) return;
-        addFiles(body.files.map((file) => createLoadedFile(file, 'command line')));
+        addFiles(body.files.map((file) => createLoadedFile(file)));
       })
       .catch(() => { });
     return () => {
@@ -250,19 +246,21 @@ export function App() {
     };
   }, [addFiles]);
 
-  const removeFile = (fileId: string) => {
-    const remaining = files.filter((f) => f.id !== fileId);
-    const ownedByFile = (key: string | null) => Boolean(key?.startsWith(`${fileId}::`));
+  const removeFiles = (fileIds: string[]) => {
+    const remaining = files.filter((f) => !fileIds.includes(f.id));
+    const ownedByFile = (key: string | null) => fileIds.some((fileId) => Boolean(key?.startsWith(`${fileId}::`)));
     const remainingRoles: RoleKeys = { a: ownedByFile(roles.a) ? null : roles.a, b: ownedByFile(roles.b) ? null : roles.b };
     const remainingMulti = multi.filter((key) => !ownedByFile(key));
     setFiles(remaining);
-    applySelection({ roles: remainingRoles, multi: remainingMulti, averaging: averaging && remainingMulti.length > 0 });
+    applySelection({ roles: remainingRoles, multi: remainingMulti, averaging });
     if (ownedByFile(selectedKey)) {
       setSelectedKey(
         hasRoles(remainingRoles) || remainingMulti.length ? null : remaining.map(preferredMesh).find(Boolean) ?? null,
       );
     }
   };
+  const removeFile = (fileId: string) => removeFiles([fileId]);
+  const clearFiles = () => removeFiles(files.map((f) => f.id));
 
   const fileMeshes = useMemo(() => listMeshes(files), [files]);
   const editableMeshEntries = useMemo(() => editables.map(editableEntry), [editables]);
@@ -488,7 +486,7 @@ export function App() {
     applySelection({
       roles: { a: roles.a === key ? null : roles.a, b: roles.b === key ? null : roles.b },
       multi: remainingMulti,
-      averaging: averaging && (remainingMulti.length > 0 || !multi.includes(key)),
+      averaging,
     });
     if (selectedKey === key) setSelectedKey(null);
   };
@@ -510,8 +508,11 @@ export function App() {
           onToggleRole={assignRole}
           onToggleMulti={toggleMultiMesh}
           onSetAveraging={switchAveraging}
-          onOpenFiles={(list) => openFiles(list, 'opened')}
+          onOpenFiles={openFiles}
           onRemoveFile={removeFile}
+          onClearFiles={clearFiles}
+          hasSelection={Boolean(selectedKey) || comparing}
+          onClearSelection={clearSelection}
         />
         <EditableMeshes
           meshes={editables}
@@ -566,7 +567,7 @@ export function App() {
           {options.view === '3d' && (
             <button type="button" onClick={() => setViewResets((n) => n + 1)}>Reset view</button>
           )}
-          {entry && (
+          {entry && !comparing && (
             <button type="button" onClick={makeEntryEditable}>
               {shownEditable ? 'Duplicate' : 'Make editable'}
             </button>
@@ -710,12 +711,11 @@ export function App() {
                 ? 'Use + to add meshes to the average.'
                 : hasMeshes
                   ? 'Select a mesh from the list, or use A and B to compare two, then + to average more.'
-                  : 'Drop a Klipper printer.cfg here to visualise its bed meshes.'}
+                  : 'Drop a Klipper printer.cfg on the Meshes panel to visualise its bed meshes.'}
             </p>
           </div>
         )}
 
-        {dragging && <div className="drop-overlay">Drop config file(s) to load their meshes</div>}
         {showDataTable && shownEditable && (
           <DataTable profile={shownEditable.profile} expansionNote={expansionNote} onClose={closeDataTable} />
         )}

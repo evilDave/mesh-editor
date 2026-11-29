@@ -1,14 +1,11 @@
 import { parseKlipperConfig, type BedMeshProfile, type ParsedConfig, type ProbeInfo, type Rect } from './klipperConfig';
 
-export type FileSource = 'command line' | 'dropped' | 'opened' | 'editable';
-
 export interface LoadedFile {
   id: string;
   name: string;
   path?: string;
   lastModified: number;
   loadedAt: number;
-  source: FileSource;
   config: ParsedConfig;
 }
 
@@ -31,17 +28,13 @@ export interface ResolvedMachine {
 
 let nextFileId = 1;
 
-export function createLoadedFile(
-  input: { name: string; path?: string; lastModified: number; content: string },
-  source: FileSource,
-): LoadedFile {
+export function createLoadedFile(input: { name: string; path?: string; lastModified: number; content: string }): LoadedFile {
   return {
     id: `file-${nextFileId++}`,
     name: input.name,
     path: input.path,
     lastModified: input.lastModified,
     loadedAt: Date.now(),
-    source,
     config: parseKlipperConfig(input.content),
   };
 }

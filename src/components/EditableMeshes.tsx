@@ -89,7 +89,7 @@ export function EditableMeshes({ meshes, selectedKey, onSelect, onHoverMesh, onR
           const key = editableKey(mesh.id);
           return (
             <li key={key} className="mesh-row" onMouseEnter={() => onHoverMesh(key)} onMouseLeave={() => onHoverMesh(null)}>
-              <CompareControls meshKey={key} {...compare} />
+              <CompareControls meshKey={key} {...compare} editable />
               <button
                 type="button"
                 className={key === selectedKey ? 'mesh-item selected' : 'mesh-item'}

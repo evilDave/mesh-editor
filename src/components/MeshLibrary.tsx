@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { formatTimestamp, meshKey, type LoadedFile } from '../lib/library';
 import { COMPARE_ROLES, type CompareRole, type RoleKeys } from '../lib/compare';
 import { multiTintStyle, tintStyle } from './RoleTag';
@@ -16,6 +16,9 @@ interface Props {
   onSetAveraging: (averaging: boolean) => void;
   onOpenFiles: (files: File[]) => void;
   onRemoveFile: (fileId: string) => void;
+  onClearFiles: () => void;
+  hasSelection: boolean;
+  onClearSelection: () => void;
 }
 
 export interface CompareControlsProps {
@@ -25,11 +28,14 @@ export interface CompareControlsProps {
   averaging: boolean;
   onToggleRole: (role: CompareRole, key: string) => void;
   onToggleMulti: (key: string) => void;
+  /** Editable meshes can only be differenced, never averaged */
+  editable?: boolean;
 }
 
 /** A/B buttons, or + once averaging, shown at the start of every mesh row */
-export function CompareControls({ meshKey: key, roles, multi, averaging, onToggleRole, onToggleMulti }: CompareControlsProps) {
-  const canAdd = Boolean(roles.a && roles.b);
+export function CompareControls({ meshKey: key, roles, multi, averaging, onToggleRole, onToggleMulti, editable = false }: CompareControlsProps) {
+  const canAdd = Boolean(roles.a && roles.b) && !editable;
+  if (editable && averaging) return null;
 
   const plusButton = () => {
     const included = multi.includes(key);
@@ -80,13 +86,38 @@ export function MeshLibrary({
   onSetAveraging,
   onOpenFiles,
   onRemoveFile,
+  onClearFiles,
+  hasSelection,
+  onClearSelection,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes('Files');
+  const dragOver = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDragging(true);
+  };
+  // Leaving for one of the panel's own children is not leaving the panel
+  const dragLeave = (event: DragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+  };
+  const drop = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    setDragging(false);
+    onOpenFiles(Array.from(event.dataTransfer.files));
+  };
 
   return (
-    <section className="panel">
+    <section className="panel drop-target" onDragEnter={dragOver} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
       <header className="panel-header">
         <h2>Meshes</h2>
+        <button type="button" disabled={files.length === 0} title="Remove every loaded file" onClick={onClearFiles}>
+          Clear files
+        </button>
         <button type="button" onClick={() => inputRef.current?.click()}>Open file…</button>
         <input
           ref={inputRef}
@@ -102,16 +133,23 @@ export function MeshLibrary({
       </header>
 
       {files.length === 0 && (
-        <p className="hint">Drop a Klipper printer.cfg anywhere in the window, or use “Open file…”.</p>
+        <p className="hint">Drop a Klipper printer.cfg here, or use “Open file…”.</p>
       )}
 
-      {files.length > 0 && (
-        <div className="segmented compare-mode">
-          <button type="button" className={averaging ? '' : 'active'} onClick={() => onSetAveraging(false)}>
-            Difference
-          </button>
-          <button type="button" className={averaging ? 'active' : ''} onClick={() => onSetAveraging(true)}>
-            Average
+      {(files.length > 0 || hasSelection) && (
+        <div className="compare-mode">
+          {files.length > 0 && (
+            <div className="segmented">
+              <button type="button" className={averaging ? '' : 'active'} onClick={() => onSetAveraging(false)}>
+                Difference
+              </button>
+              <button type="button" className={averaging ? 'active' : ''} onClick={() => onSetAveraging(true)}>
+                Average
+              </button>
+            </div>
+          )}
+          <button type="button" disabled={!hasSelection} title="Deselect every mesh" onClick={onClearSelection}>
+            Clear
           </button>
         </div>
       )}
@@ -122,7 +160,7 @@ export function MeshLibrary({
             <div>
               <div className="file-name" title={file.path ?? file.name}>{file.name}</div>
               <div className="file-meta">
-                Modified {formatTimestamp(file.lastModified)} · {file.source}
+                Modified {formatTimestamp(file.lastModified)}
               </div>
             </div>
             <button type="button" className="icon-button" title="Remove file" onClick={() => onRemoveFile(file.id)}>
@@ -163,6 +201,8 @@ export function MeshLibrary({
           ))}
         </div>
       ))}
+
+      {dragging && <div className="drop-overlay">Drop config file(s) to load their meshes</div>}
     </section>
   );
 }
