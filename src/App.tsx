@@ -32,11 +32,16 @@ import type { BedMeshProfile, MachineInfo } from './lib/klipperConfig';
 import { DEFAULT_BRUSH, applyBrush, brushTouches, type BrushSettings } from './lib/brush';
 import {
   EMPTY_HISTORY,
+  clearEdits,
   createEditable,
+  editCounts,
   editableEntry,
   editableKey,
   expandEditable,
   isEditableKey,
+  isExpanded,
+  reextendEditable,
+  revertToMeasured,
   loadEditables,
   machineFrom,
   measuredArea,
@@ -48,11 +53,14 @@ import {
   snapshotOf,
   stepHistory,
   type EditHistory,
+  type EditScope,
   type EditSnapshot,
   type EditableMesh,
   type MeshTracking,
 } from './lib/editable';
 import { planExpansion } from './lib/expand';
+import { describeExtension, type ExtensionSettings } from './lib/extrapolate';
+import type { ExtensionChoice } from './components/ExtensionControls';
 import { useAirbrush, usePullModifier } from './useAirbrush';
 import { MeshLibrary } from './components/MeshLibrary';
 import { EditableMeshes } from './components/EditableMeshes';
@@ -130,6 +138,8 @@ const averageableRoles = (roles: RoleKeys): RoleKeys => ({
   b: roles.b && !isEditableKey(roles.b) ? roles.b : null,
 });
 const signed = (value: number, digits: number) => `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
+// Extension changes this close together, such as one slider drag, undo as a single step
+const EXTENSION_UNDO_GAP_MS = 1000;
 
 export function App() {
   const [files, setFiles] = useState<LoadedFile[]>([]);
@@ -146,6 +156,10 @@ export function App() {
   const [histories, setHistories] = useState<Record<string, EditHistory<EditSnapshot>>>({});
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [showDataTable, setShowDataTable] = useState(false);
+  const [pendingExtension, setPendingExtension] = useState<{ id: string; settings: ExtensionSettings } | null>(null);
+  // Mesh whose edited added points the user chose to keep, so further changes stop asking until it is edited again
+  const [keepExtendedEditsFor, setKeepExtendedEditsFor] = useState<string | null>(null);
+  const extensionEditRef = useRef<{ id: string; at: number } | null>(null);
   const pullModifier = usePullModifier();
   const rolesRef = useRef(roles);
   const multiRef = useRef(multi);
@@ -378,6 +392,8 @@ export function App() {
 
   const startStroke = () => {
     strokeRef.current = { recorded: false };
+    extensionEditRef.current = null;
+    setKeepExtendedEditsFor(null);
   };
 
   // Undo is recorded at the first dab that reaches a probe point, so strokes between points leave no empty steps
@@ -407,6 +423,7 @@ export function App() {
     if (!editingMesh) return;
     const step = stepHistory(editingHistory, snapshotOf(editingMesh), direction);
     if (!step) return;
+    extensionEditRef.current = null;
     setHistories((previous) => ({ ...previous, [editingMesh.id]: step.history }));
     updateEditable(editingMesh.id, (mesh) => restoreSnapshot(mesh, step.points));
   };
@@ -464,15 +481,74 @@ export function App() {
     const target = editables.find((mesh) => mesh.id === id);
     const added = target && expansionBed ? planExpansion(target.profile, expansionBed) : null;
     if (!target || !added) return;
+    extensionEditRef.current = null;
     setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
     updateEditable(id, (mesh) => expandEditable(mesh, added, switchToBicubic ? 'bicubic' : undefined));
   };
+
+  const applyExtension = (target: EditableMesh, settings: ExtensionSettings, keepEdits: boolean) => {
+    const now = Date.now();
+    const last = extensionEditRef.current;
+    if (!last || last.id !== target.id || now - last.at > EXTENSION_UNDO_GAP_MS) {
+      setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    }
+    extensionEditRef.current = { id: target.id, at: now };
+    updateEditable(target.id, (mesh) => reextendEditable(mesh, settings, keepEdits));
+  };
+
+  // Before expanding there is nothing to fill, so the settings are simply kept for when it happens
+  const changeExtension = (id: string, settings: ExtensionSettings) => {
+    const target = editables.find((mesh) => mesh.id === id);
+    if (!target) return;
+    if (!isExpanded(target)) {
+      updateEditable(id, (mesh) => ({ ...mesh, extension: settings }));
+      return;
+    }
+    const keep = keepExtendedEditsFor === id;
+    if (pendingExtension?.id === id || (!keep && editCounts(target).extended > 0)) {
+      setPendingExtension({ id, settings });
+      return;
+    }
+    applyExtension(target, settings, keep);
+  };
+
+  const resolveExtension = (choice: ExtensionChoice) => {
+    const pending = pendingExtension;
+    const target = pending && editables.find((mesh) => mesh.id === pending.id);
+    setPendingExtension(null);
+    if (!pending || !target || choice === 'cancel') return;
+    if (choice === 'keep') setKeepExtendedEditsFor(target.id);
+    applyExtension(target, pending.settings, choice === 'keep');
+  };
+
+  const clearShownEdits = (id: string, scope: EditScope) => {
+    const target = editables.find((mesh) => mesh.id === id);
+    if (!target) return;
+    extensionEditRef.current = null;
+    setKeepExtendedEditsFor(null);
+    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    updateEditable(id, (mesh) => clearEdits(mesh, scope));
+  };
+
+  const revertShownToMeasured = (id: string) => {
+    const target = editables.find((mesh) => mesh.id === id);
+    if (!target || !isExpanded(target)) return;
+    extensionEditRef.current = null;
+    setKeepExtendedEditsFor(null);
+    setPendingExtension((pending) => (pending?.id === id ? null : pending));
+    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    updateEditable(id, revertToMeasured);
+  };
+
+  const shownPending = shownEditable && pendingExtension?.id === shownEditable.id ? pendingExtension : null;
+  const shownExtension = shownPending?.settings ?? shownEditable?.extension ?? null;
+  const shownPendingEdits = shownPending && shownEditable ? editCounts(shownEditable).extended : null;
 
   const shownMarks = useMemo(() => (shownEditable ? pointMarks(shownEditable) : null), [shownEditable]);
   const shownMeasuredArea = useMemo(() => (shownEditable ? measuredArea(shownEditable) : null), [shownEditable]);
   const expansionNote =
     shownEditable && shownMeasuredArea
-      ? `Expanded from ${shownEditable.measured.xCount}×${shownEditable.measured.yCount} measured points to ${shownEditable.profile.xCount}×${shownEditable.profile.yCount}; the added points start as a copy of the nearest measured value.`
+      ? `Expanded from ${shownEditable.measured.xCount}×${shownEditable.measured.yCount} measured points to ${shownEditable.profile.xCount}×${shownEditable.profile.yCount}; the added points ${describeExtension(shownEditable.extension)}.`
       : null;
 
   const renameEditable = (id: string, name: string) =>
@@ -528,6 +604,12 @@ export function App() {
           onRemove={removeEditable}
           expansion={expansion}
           onExpand={expandShown}
+          extension={shownExtension}
+          onChangeExtension={changeExtension}
+          pendingExtensionEdits={shownPendingEdits}
+          onResolveExtension={resolveExtension}
+          onClearEdits={clearShownEdits}
+          onRevertToMeasured={revertShownToMeasured}
         />
         {editingMesh && (
           <BrushPanel
@@ -564,20 +646,12 @@ export function App() {
               2D
             </button>
           </div>
-          {options.view === '3d' && (
-            <button type="button" onClick={() => setViewResets((n) => n + 1)}>Reset view</button>
-          )}
-          {entry && !comparing && (
-            <button type="button" onClick={makeEntryEditable}>
-              {shownEditable ? 'Duplicate' : 'Make editable'}
-            </button>
-          )}
-          {average && (
-            <button type="button" onClick={makeAverageEditable}>Make average editable</button>
-          )}
-          {shownEditable && (
-            <button type="button" onClick={() => setShowDataTable(true)}>Data table</button>
-          )}
+          <button type="button" disabled={options.view !== '3d'} onClick={() => setViewResets((n) => n + 1)}>Reset view</button>
+          <button type="button" disabled={!entry || comparing} onClick={makeEntryEditable}>
+            {shownEditable ? 'Duplicate' : 'Make editable'}
+          </button>
+          <button type="button" disabled={!average} onClick={makeAverageEditable}>Make average editable</button>
+          <button type="button" disabled={!shownEditable} onClick={() => setShowDataTable(true)}>Data table</button>
           {entry && (
             <span className="toolbar-title">
               {entry.profile.name} <span className="note">· {entry.file.name}</span>

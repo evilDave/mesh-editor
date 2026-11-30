@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exceedsLagrange, expandProfile, padGrid, planExpansion } from './expand';
 import { interpolatedGrid } from './interpolate';
+import { FLAT_EXTENSION } from './extrapolate';
 import { createEditable, expandEditable, measuredArea, pointMarks, restoreSnapshot, snapshotOf } from './editable';
 import type { BedMeshProfile, Rect } from './klipperConfig';
 
@@ -90,7 +91,7 @@ describe('expandEditable', () => {
   const mesh = createEditable(measured, 'test', { bed, probe: null }, []);
   const edited = { ...mesh, profile: { ...mesh.profile, points: mesh.profile.points.map((row, j) => row.map((z, i) => (j === 0 && i === 0 ? z + 0.1 : z))) } };
   const added = planExpansion(measured, bed)!;
-  const expanded = expandEditable(edited, added);
+  const expanded = expandEditable(edited, added, undefined, FLAT_EXTENSION);
 
   it('marks added points apart from measured ones and keeps edits marked', () => {
     const marks = pointMarks(expanded);

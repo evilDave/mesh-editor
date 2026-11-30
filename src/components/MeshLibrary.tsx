@@ -136,23 +136,19 @@ export function MeshLibrary({
         <p className="hint">Drop a Klipper printer.cfg here, or use “Open file…”.</p>
       )}
 
-      {(files.length > 0 || hasSelection) && (
-        <div className="compare-mode">
-          {files.length > 0 && (
-            <div className="segmented">
-              <button type="button" className={averaging ? '' : 'active'} onClick={() => onSetAveraging(false)}>
-                Difference
-              </button>
-              <button type="button" className={averaging ? 'active' : ''} onClick={() => onSetAveraging(true)}>
-                Average
-              </button>
-            </div>
-          )}
-          <button type="button" disabled={!hasSelection} title="Deselect every mesh" onClick={onClearSelection}>
-            Clear
+      <div className="compare-mode">
+        <div className="segmented">
+          <button type="button" className={averaging ? '' : 'active'} disabled={files.length === 0} onClick={() => onSetAveraging(false)}>
+            Difference
+          </button>
+          <button type="button" className={averaging ? 'active' : ''} disabled={files.length === 0} onClick={() => onSetAveraging(true)}>
+            Average
           </button>
         </div>
-      )}
+        <button type="button" disabled={!hasSelection} title="Deselect every mesh" onClick={onClearSelection}>
+          Clear
+        </button>
+      </div>
 
       {files.map((file) => (
         <div key={file.id} className="file-group">

@@ -1,7 +1,8 @@
 import { gridX, gridY, type MeshGrid } from './interpolate';
 import type { BedMeshProfile, MachineInfo, Rect } from './klipperConfig';
 import type { LoadedFile, MeshEntry, ResolvedMachine } from './library';
-import { expandProfile, padGrid, type MeshExpansion } from './expand';
+import { expandProfile, padGrid, tidy, type MeshExpansion } from './expand';
+import { DEFAULT_EXTENSION, FLAT_EXTENSION, extrapolateRegion, sanitiseExtension, type ExtensionSettings } from './extrapolate';
 
 /** Where the probed points sit within the grid; anything outside was added by expanding the mesh */
 export interface MeasuredRegion {
@@ -22,13 +23,17 @@ export interface EditableMesh {
   measured: MeasuredRegion;
   /** Each point's value when it was measured or added; points that now differ have been edited */
   baseline: number[][];
+  /** How the added points are filled, kept so changing it can fill them again */
+  extension: ExtensionSettings;
   createdAt: number;
   modifiedAt: number;
 }
 
-export type MeshTracking = Pick<EditableMesh, 'measured' | 'baseline'>;
+export type MeshTracking = Pick<EditableMesh, 'measured' | 'baseline' | 'extension'>;
 /** Everything an undo step restores; the name is left alone so undo never reverts a rename */
-export type EditSnapshot = Pick<EditableMesh, 'profile' | 'measured' | 'baseline'>;
+export type EditSnapshot = Pick<EditableMesh, 'profile' | 'measured' | 'baseline' | 'extension'>;
+
+export type EditScope = 'all' | 'extended' | 'measured';
 
 export interface EditHistory<T = number[][]> {
   undo: T[];
@@ -90,25 +95,104 @@ export function createEditable(
     machine,
     measured: tracking ? { ...tracking.measured } : fullRegion(profile),
     baseline: copyGrid(tracking?.baseline ?? profile.points),
+    extension: tracking?.extension ?? DEFAULT_EXTENSION,
     createdAt: now,
     modifiedAt: now,
   };
 }
 
-/** Added points start out unedited at the value they copied; existing points keep their original baseline */
-export function expandEditable(mesh: EditableMesh, added: MeshExpansion, algo?: string): EditableMesh {
+/** Added points start out unedited at their extended value; existing points keep their original baseline */
+export function expandEditable(
+  mesh: EditableMesh,
+  added: MeshExpansion,
+  algo?: string,
+  extension: ExtensionSettings = mesh.extension,
+): EditableMesh {
   const profile = expandProfile(mesh.profile, added, algo);
   const padded = padGrid(mesh.profile.points, added);
-  return {
+  const expanded: EditableMesh = {
     ...mesh,
     profile,
     measured: { ...mesh.measured, column: mesh.measured.column + added.left, row: mesh.measured.row + added.front },
     baseline: padded.map((row, j) => row.map((z, i) => mesh.baseline[j - added.front]?.[i - added.left] ?? z)),
     modifiedAt: Date.now(),
   };
+  return reextendEditable(expanded, extension, true);
 }
 
-export const snapshotOf = ({ profile, measured, baseline }: EditableMesh): EditSnapshot => ({ profile, measured, baseline });
+/** Fills the added points again from the current measured values; edited added points survive only when kept */
+export function reextendEditable(mesh: EditableMesh, extension: ExtensionSettings, keepEdits: boolean): EditableMesh {
+  const { profile } = mesh;
+  const spacing = {
+    dx: profile.xCount > 1 ? (profile.maxX - profile.minX) / (profile.xCount - 1) : 0,
+    dy: profile.yCount > 1 ? (profile.maxY - profile.minY) / (profile.yCount - 1) : 0,
+  };
+  const extended = extrapolateRegion(profile.points, mesh.measured, spacing, extension);
+  const marks = pointMarks(mesh);
+  return {
+    ...mesh,
+    profile: {
+      ...profile,
+      points: profile.points.map((row, j) =>
+        row.map((z, i) => (!marks[j][i].added || (keepEdits && marks[j][i].edited) ? z : extended[j][i])),
+      ),
+    },
+    baseline: mesh.baseline.map((row, j) => row.map((z, i) => (marks[j][i].added ? extended[j][i] : z))),
+    extension,
+    modifiedAt: Date.now(),
+  };
+}
+
+/** Drops every added point, keeping the measured ones and any edits to them; the algorithm stays as it is */
+export function revertToMeasured(mesh: EditableMesh): EditableMesh {
+  if (!isExpanded(mesh)) return mesh;
+  const grid: MeshGrid = { ...mesh.profile, values: mesh.profile.points };
+  const { column, row, xCount, yCount } = mesh.measured;
+  const crop = (values: number[][]) => values.slice(row, row + yCount).map((r) => r.slice(column, column + xCount));
+  return {
+    ...mesh,
+    profile: {
+      ...mesh.profile,
+      points: crop(mesh.profile.points),
+      xCount,
+      yCount,
+      minX: tidy(gridX(grid, column)),
+      maxX: tidy(gridX(grid, column + xCount - 1)),
+      minY: tidy(gridY(grid, row)),
+      maxY: tidy(gridY(grid, row + yCount - 1)),
+    },
+    measured: fullRegion({ ...mesh.profile, xCount, yCount }),
+    baseline: crop(mesh.baseline),
+    modifiedAt: Date.now(),
+  };
+}
+
+export function editCounts(mesh: EditableMesh): Record<EditScope, number> {
+  const marks = pointMarks(mesh).flat().filter((m) => m.edited);
+  const extended = marks.filter((m) => m.added).length;
+  return { all: marks.length, extended, measured: marks.length - extended };
+}
+
+/** Returns edited points within the scope to the value they were measured or added at */
+export function clearEdits(mesh: EditableMesh, scope: EditScope): EditableMesh {
+  const marks = pointMarks(mesh);
+  const inScope = (mark: PointMark) => scope === 'all' || mark.added === (scope === 'extended');
+  return {
+    ...mesh,
+    profile: {
+      ...mesh.profile,
+      points: mesh.profile.points.map((row, j) => row.map((z, i) => (inScope(marks[j][i]) ? marks[j][i].original : z))),
+    },
+    modifiedAt: Date.now(),
+  };
+}
+
+export const snapshotOf = ({ profile, measured, baseline, extension }: EditableMesh): EditSnapshot => ({
+  profile,
+  measured,
+  baseline,
+  extension,
+});
 
 export function restoreSnapshot(mesh: EditableMesh, snapshot: EditSnapshot): EditableMesh {
   return { ...mesh, ...snapshot, profile: { ...snapshot.profile, name: mesh.profile.name }, modifiedAt: Date.now() };
@@ -216,6 +300,8 @@ function withTracking(mesh: StoredMesh): EditableMesh {
     ...mesh,
     measured: regionFits ? measured : fullRegion(profile),
     baseline: baselineFits ? baseline : copyGrid(profile.points),
+    // Meshes saved before extensions could be chosen were filled flat
+    extension: mesh.extension === undefined ? FLAT_EXTENSION : sanitiseExtension(mesh.extension),
   };
 }
 

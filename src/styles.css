@@ -75,6 +75,83 @@ input[type='text']:focus {
   margin-top: 8px;
 }
 
+.extension-controls {
+  margin-bottom: 8px;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.extension-controls:disabled {
+  color: var(--muted);
+}
+
+select:disabled,
+input[type='range']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.extension-hint {
+  font-size: 12px;
+}
+
+.extension-prompt {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--warning);
+  border-radius: 4px;
+}
+
+.split-button {
+  position: relative;
+  display: inline-flex;
+  margin-top: 6px;
+}
+
+.split-button > button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.edit-actions {
+  margin-top: 6px;
+}
+
+.edit-actions .split-button {
+  margin-top: 0;
+}
+
+.split-toggle {
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+  padding: 4px 6px;
+}
+
+.split-button .menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  margin-top: 2px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.split-button .menu button {
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
 .brush-hint {
   margin-top: 10px;
   font-size: 12px;
@@ -337,6 +414,11 @@ input[type='text']:focus {
 .segmented button.active {
   background: var(--accent);
   border-color: var(--accent);
+}
+
+.segmented button.active:disabled {
+  color: var(--text);
+  opacity: 0.5;
 }
 
 .toggles {

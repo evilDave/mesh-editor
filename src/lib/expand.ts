@@ -29,7 +29,7 @@ export interface MeshExpansion {
 const spacing = (min: number, max: number, count: number) => (max - min) / (count - 1);
 const pointsToCover = (gap: number, step: number) => Math.max(0, Math.ceil((gap - GAP_TOLERANCE_MM) / step));
 // Klipper's own spacing is whole hundredths of a mm, so this only trims floating point noise from the new bounds
-const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
+export const tidy = (value: number) => Math.round(value * 1e6) / 1e6;
 
 /** Points needed at the measured spacing for the mesh to reach every edge of the bed; null when it already does */
 export function planExpansion(profile: BedMeshProfile, bed: Rect): MeshExpansion | null {
