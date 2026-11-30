@@ -18,6 +18,24 @@ import {
 } from '../lib/brush';
 import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
 import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines, drapeLine } from '../lib/bedOverlay';
+import {
+  MIN_TILT_LINE_MM,
+  TILT_COLOUR,
+  TILT_DIGITS,
+  TILT_FINE_FACTOR,
+  TILT_RISE_PER_PX,
+  draggedLine,
+  lineAcross,
+  lineLength,
+  tiltAt,
+  tiltCursor,
+  tiltHandle,
+  tiltTargetAt,
+  type Point,
+  type TiltLine,
+  type TiltSettings,
+  type TiltTarget,
+} from '../lib/tilt';
 import type { Airbrush, BrushPoint } from '../useAirbrush';
 import type { ViewOptions } from '../viewOptions';
 import { PlusTag, RoleTag } from './RoleTag';
@@ -52,6 +70,18 @@ export interface SceneBrush {
   airbrush: Airbrush;
 }
 
+export interface SceneTilt {
+  settings: TiltSettings;
+  bed: Rect;
+  /** Where the line's ends can go: the bed and the mesh together */
+  area: Rect;
+  /** The mesh without its tilt, matching the shown surface */
+  ghost: MeshGrid;
+  onLine: (line: TiltLine) => void;
+  /** Signed rise at the handle, in mm */
+  onRise: (rise: number) => void;
+}
+
 export interface SceneProps {
   /** Mesh shown opaque in the height palette; null when only comparison meshes are visible */
   surface: MeshGrid | null;
@@ -75,6 +105,8 @@ export interface SceneProps {
   pull?: { probed: GridSet; range: ColourRange } | null;
   /** Present when the shown mesh is editable; left button paints instead of orbiting while any of the brush is over the mesh */
   brush?: SceneBrush | null;
+  /** Present while adjusting the tilt, in place of the brush */
+  tilt?: SceneTilt | null;
   /** Measured, added and edited state of the shown mesh's probe points, matching probed */
   pointMarks?: PointMark[][] | null;
   /** Where the shown mesh was actually measured, once points have been added around it */
@@ -260,6 +292,28 @@ function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, highligh
 
 const PLANE_REFINEMENTS = 3;
 
+/** Finds the bed point under the pointer; off the surface, the ray meets a level plane at the height of the nearest part of the mesh */
+function bedLocator(canvas: HTMLCanvasElement, camera: THREE.Camera) {
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const target = new THREE.Vector3();
+  return (clientX: number, clientY: number, surface: THREE.Mesh | null, grid: MeshGrid, zScale: number, shift: number): BrushPoint | null => {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = surface ? raycaster.intersectObject(surface, false)[0] : undefined;
+    if (hit) return { x: hit.point.x, y: hit.point.y };
+    let z = shift;
+    for (let i = 0; i < PLANE_REFINEMENTS; i++) {
+      plane.constant = -z;
+      if (!raycaster.ray.intersectPlane(plane, target)) return null;
+      z = sampleGrid(grid, target.x, target.y) * zScale + shift;
+    }
+    return { x: target.x, y: target.y };
+  };
+}
+
 /**
  * Follows the pointer over the whole canvas rather than just the surface, so the brush engages with only its edge over
  * the mesh, and a held stroke keeps tracking off the mesh and outside the canvas until the button is released
@@ -281,27 +335,12 @@ function BrushController({ grid, zScale, heightShift, brush, spot, surfaceRef, o
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const raycaster = new THREE.Raycaster();
-    const ndc = new THREE.Vector2();
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-    const target = new THREE.Vector3();
+    const locator = bedLocator(canvas, camera);
     let engaged = false;
 
-    // Off the surface, the ray meets a level plane at the height of the nearest part of the mesh
     const locate = (clientX: number, clientY: number): BrushPoint | null => {
       const { grid: area, zScale: scale, heightShift: shift } = latest.current;
-      const rect = canvas.getBoundingClientRect();
-      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-      raycaster.setFromCamera(ndc, camera);
-      const hit = surfaceRef.current ? raycaster.intersectObject(surfaceRef.current, false)[0] : undefined;
-      if (hit) return { x: hit.point.x, y: hit.point.y };
-      let z = shift;
-      for (let i = 0; i < PLANE_REFINEMENTS; i++) {
-        plane.constant = -z;
-        if (!raycaster.ray.intersectPlane(plane, target)) return null;
-        z = sampleGrid(area, target.x, target.y) * scale + shift;
-      }
-      return { x: target.x, y: target.y };
+      return locator(clientX, clientY, surfaceRef.current, area, scale, shift);
     };
 
     /** Returns whether the brush reaches the mesh, which is what allows a stroke to start */
@@ -354,6 +393,230 @@ function BrushController({ grid, zScale, heightShift, brush, spot, surfaceRef, o
       latest.current.onEngagedChange(false);
     };
   }, [camera, gl, spot, surfaceRef]);
+
+  return null;
+}
+
+// Keeps the tilt line just clear of the surface it follows
+const TILT_LIFT_MM = 0.3;
+const TILT_SAMPLE_MM = 2;
+const TILT_ARROW_MM = 8;
+const TILT_END_RADIUS_MM = 3;
+const TILT_RENDER_ORDER = 6;
+// Below this the handle barely moves on screen, as when looking straight down, so it is dragged at a fixed rate instead
+const MIN_HANDLE_PX_PER_MM = 100;
+
+/** Follows the surface along the line, holding the nearest edge's height beyond the mesh */
+function tiltPath(grid: MeshGrid, line: TiltLine, zScale: number): [number, number, number][] {
+  const steps = Math.max(1, Math.ceil(lineLength(line) / TILT_SAMPLE_MM));
+  return Array.from({ length: steps + 1 }, (_, k) => {
+    const x = line.x0 + ((line.x1 - line.x0) * k) / steps;
+    const y = line.y0 + ((line.y1 - line.y0) * k) / steps;
+    return [x, y, sampleGrid(grid, x, y) * zScale + TILT_LIFT_MM];
+  });
+}
+
+/** The handle stands at the bed's far edge, rising from the untilted mesh by the tilt there */
+function tiltLever(tilt: SceneTilt) {
+  const handle = tiltHandle(tilt.settings.line, tilt.bed);
+  if (!handle) return null;
+  const base = sampleGrid(tilt.ghost, handle.x, handle.y);
+  return { x: handle.x, y: handle.y, base, rise: tiltAt(tilt.settings, handle.x, handle.y) };
+}
+
+/** Drawn over everything so the line and handles stay reachable wherever the mesh would hide them */
+function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; zScale: number }) {
+  const { line } = tilt.settings;
+  const shape = useMemo(() => {
+    const across = lineAcross(line, tilt.area);
+    const path = tiltPath(grid, line, zScale);
+    const end = path[path.length - 1];
+    const angle = Math.atan2(line.y1 - line.y0, line.x1 - line.x0);
+    const wing = (turn: number): [number, number, number] => [
+      end[0] - TILT_ARROW_MM * Math.cos(angle + turn),
+      end[1] - TILT_ARROW_MM * Math.sin(angle + turn),
+      end[2],
+    ];
+    return { across: across && tiltPath(grid, across, zScale), path, arrow: [wing(0.45), end, wing(-0.45)], start: path[0], end };
+  }, [line, tilt.area, grid, zScale]);
+  const lever = tiltLever(tilt);
+  // A label mounted before the canvas connects its events is moved to a new root and loses its contents
+  const connected = useThree((state) => Boolean(state.events.connected));
+
+  return (
+    <group>
+      {shape.across && (
+        <Line
+          points={shape.across}
+          color={TILT_COLOUR}
+          lineWidth={1.5}
+          dashed
+          dashSize={4}
+          gapSize={3}
+          transparent
+          opacity={0.8}
+          depthTest={false}
+          renderOrder={TILT_RENDER_ORDER}
+        />
+      )}
+      <Line points={shape.path} color={TILT_COLOUR} lineWidth={3} depthTest={false} renderOrder={TILT_RENDER_ORDER} />
+      <Line points={shape.arrow} color={TILT_COLOUR} lineWidth={3} depthTest={false} renderOrder={TILT_RENDER_ORDER} />
+      <mesh position={shape.start} renderOrder={TILT_RENDER_ORDER + 1}>
+        <sphereGeometry args={[TILT_END_RADIUS_MM, 16, 12]} />
+        <meshBasicMaterial color="#ffffff" depthTest={false} />
+      </mesh>
+      <mesh position={shape.end} renderOrder={TILT_RENDER_ORDER + 1}>
+        <sphereGeometry args={[TILT_END_RADIUS_MM, 16, 12]} />
+        <meshBasicMaterial color={TILT_COLOUR} depthTest={false} />
+      </mesh>
+      {lever && (
+        <>
+          <Line
+            points={[[lever.x, lever.y, lever.base * zScale], [lever.x, lever.y, (lever.base + lever.rise) * zScale]]}
+            color={TILT_COLOUR}
+            lineWidth={2}
+            depthTest={false}
+            renderOrder={TILT_RENDER_ORDER}
+          />
+          <mesh position={[lever.x, lever.y, lever.base * zScale]} renderOrder={TILT_RENDER_ORDER + 1}>
+            <sphereGeometry args={[1.4, 12, 8]} />
+            <meshBasicMaterial color={POINT_TINT.ghost} depthTest={false} />
+          </mesh>
+          <mesh position={[lever.x, lever.y, (lever.base + lever.rise) * zScale]} renderOrder={TILT_RENDER_ORDER + 1}>
+            <boxGeometry args={[4, 4, 4]} />
+            <meshBasicMaterial color={TILT_COLOUR} depthTest={false} />
+          </mesh>
+          {connected && (
+            <Html
+              position={[lever.x, lever.y, (lever.base + lever.rise) * zScale + TAG_LIFT_MM]}
+              center
+              zIndexRange={[10, 0]}
+              style={{ pointerEvents: 'none' }}
+            >
+              <div className="scene-label tilt-label">
+                {lever.rise >= 0 ? '+' : ''}
+                {lever.rise.toFixed(TILT_DIGITS.mm)} mm
+              </div>
+            </Html>
+          )}
+        </>
+      )}
+    </group>
+  );
+}
+
+/** Drags the line's ends, the line itself or the handle; Shift-dragging anywhere else draws a new line, and plain dragging orbits */
+function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggingChange, onCursorChange }: {
+  tilt: SceneTilt;
+  grid: MeshGrid;
+  zScale: number;
+  heightShift: number;
+  surfaceRef: React.RefObject<THREE.Mesh | null>;
+  onDraggingChange: (dragging: boolean) => void;
+  onCursorChange: (cursor: string | undefined) => void;
+}) {
+  const { camera, gl } = useThree();
+  const latest = useRef({ tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange });
+  useEffect(() => {
+    latest.current = { tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange };
+  });
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const locator = bedLocator(canvas, camera);
+    const projected = new THREE.Vector3();
+    let drag: { target: TiltTarget | 'draw'; from: Point; line: TiltLine; rise: number; clientY: number; mmPerPx: number } | null = null;
+
+    const locate = (event: PointerEvent) => {
+      const { grid: area, zScale: scale, heightShift: shift } = latest.current;
+      return locator(event.clientX, event.clientY, surfaceRef.current, area, scale, shift);
+    };
+    const toScreen = (x: number, y: number, z: number, rect: DOMRect): Point => {
+      projected.set(x, y, z).project(camera);
+      return { x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height };
+    };
+    // Where TiltOverlay draws each part, in canvas pixels
+    const parts = (rect: DOMRect) => {
+      const { tilt: current, grid: area, zScale: scale, heightShift: shift } = latest.current;
+      const { line } = current.settings;
+      const onSurface = (x: number, y: number) => toScreen(x, y, sampleGrid(area, x, y) * scale + shift + TILT_LIFT_MM, rect);
+      const lever = tiltLever(current);
+      const top = lever && toScreen(lever.x, lever.y, (lever.base + lever.rise) * scale + shift, rect);
+      const above = lever && toScreen(lever.x, lever.y, (lever.base + lever.rise + 0.1) * scale + shift, rect);
+      const pxPerMm = top && above ? (top.y - above.y) / 0.1 : 0;
+      return {
+        start: onSurface(line.x0, line.y0),
+        end: onSurface(line.x1, line.y1),
+        handle: top,
+        rise: lever?.rise ?? 0,
+        mmPerPx: pxPerMm >= MIN_HANDLE_PX_PER_MM ? 1 / pxPerMm : TILT_RISE_PER_PX,
+      };
+    };
+    const targetAt = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const at = parts(rect);
+      return { at, target: tiltTargetAt({ x: event.clientX - rect.left, y: event.clientY - rect.top }, at.start, at.end, at.handle) };
+    };
+
+    // The orbit controls listen further up the tree, so stopping the press here keeps a drag from moving the camera
+    const press = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const { at, target } = targetAt(event);
+      const from = locate(event);
+      if (!target && !event.shiftKey) return;
+      if (!from && target !== 'handle') return;
+      event.stopPropagation();
+      event.preventDefault();
+      drag = {
+        target: target ?? 'draw',
+        from: from ?? { x: 0, y: 0 },
+        line: latest.current.tilt.settings.line,
+        rise: at.rise,
+        clientY: event.clientY,
+        mmPerPx: at.mmPerPx,
+      };
+      latest.current.onDraggingChange(true);
+      latest.current.onCursorChange(tiltCursor(target, true, true));
+    };
+
+    const move = (event: PointerEvent) => {
+      const current = latest.current.tilt;
+      if (!drag) {
+        if (event.target === canvas) latest.current.onCursorChange(tiltCursor(targetAt(event).target, false, event.shiftKey));
+        return;
+      }
+      if (drag.target === 'handle') {
+        drag.rise += (drag.clientY - event.clientY) * drag.mmPerPx * (event.shiftKey ? TILT_FINE_FACTOR : 1);
+        drag.clientY = event.clientY;
+        current.onRise(drag.rise);
+        return;
+      }
+      const point = locate(event);
+      if (!point) return;
+      const line = draggedLine(drag.target, drag.line, drag.from, point, current.area);
+      if (lineLength(line) >= MIN_TILT_LINE_MM) current.onLine(line);
+    };
+
+    const release = () => {
+      if (!drag) return;
+      drag = null;
+      latest.current.onDraggingChange(false);
+      latest.current.onCursorChange(undefined);
+    };
+
+    canvas.addEventListener('pointerdown', press);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('blur', release);
+    return () => {
+      canvas.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('blur', release);
+      latest.current.onDraggingChange(false);
+      latest.current.onCursorChange(undefined);
+    };
+  }, [camera, gl, surfaceRef]);
 
   return null;
 }
@@ -676,6 +939,7 @@ export function MeshScene({
   average = null,
   pull = null,
   brush = null,
+  tilt = null,
   pointMarks = null,
   measuredArea = null,
   options,
@@ -684,6 +948,9 @@ export function MeshScene({
   const { zScale } = options;
   const [brushEngaged, setBrushEngaged] = useState(false);
   const painting = Boolean(brush && brushEngaged);
+  const [tiltDragging, setTiltDragging] = useState(false);
+  const [tiltCursorStyle, setTiltCursorStyle] = useState<string | undefined>(undefined);
+  const holdOrbit = painting || Boolean(tilt && tiltDragging);
   const surfaceRef = useRef<THREE.Mesh>(null);
   const spot = useDisposable(createSpotMaterial, []);
   const settings = brush?.settings;
@@ -718,7 +985,7 @@ export function MeshScene({
       camera={{ position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3], fov: 40, near: 1, far: size * 20 }}
       onPointerMissed={() => onHover(null)}
       onContextMenu={(event) => brush && event.preventDefault()}
-      style={painting ? { cursor: 'crosshair' } : undefined}
+      style={painting ? { cursor: 'crosshair' } : tilt && tiltCursorStyle ? { cursor: tiltCursorStyle } : undefined}
     >
       <color attach="background" args={['#1e2126']} />
       <ambientLight intensity={1.6} />
@@ -746,6 +1013,8 @@ export function MeshScene({
           />
         )}
         {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
+        {tilt && <Surface grid={tilt.ghost} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />}
+        {tilt && surface && <TiltOverlay tilt={tilt} grid={surface} zScale={zScale} />}
         {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
         {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
         {ghosts.map((ghost) => (
@@ -787,7 +1056,7 @@ export function MeshScene({
       )}
       {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
 
-      {options.showBedOverlay && brush && overlayGrid && (
+      {options.showBedOverlay && (brush || tilt) && overlayGrid && (
         <group position={[0, 0, overlayShift]}>
           <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
         </group>
@@ -805,15 +1074,26 @@ export function MeshScene({
           onEngagedChange={setBrushEngaged}
         />
       )}
+      {tilt && surface && (
+        <TiltController
+          tilt={tilt}
+          grid={surface}
+          zScale={zScale}
+          heightShift={heightShift}
+          surfaceRef={surfaceRef}
+          onDraggingChange={setTiltDragging}
+          onCursorChange={setTiltCursorStyle}
+        />
+      )}
       <OrbitControls
         makeDefault
         target={centre}
         enableDamping
         dampingFactor={0.15}
         mouseButtons={{
-          LEFT: painting ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
+          LEFT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
           MIDDLE: THREE.MOUSE.DOLLY,
-          RIGHT: painting ? NO_MOUSE_ACTION : THREE.MOUSE.PAN,
+          RIGHT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.PAN,
         }}
       />
     </Canvas>

@@ -6,10 +6,26 @@ import type { PointValue } from '../lib/meshStats';
 import { MULTI_TINT, ROLE_TINT, type CompareRole } from '../lib/compare';
 import { BRUSH_TINT, RIM_DASH_PERIOD_MM, RIM_OPACITY, SPOT_OPACITY, brushReaches, brushWeight } from '../lib/brush';
 import type { BrushPoint } from '../useAirbrush';
-import type { SceneBrush } from './MeshScene';
+import type { SceneBrush, SceneTilt } from './MeshScene';
 import type { ViewOptions } from '../viewOptions';
 import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
 import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines } from '../lib/bedOverlay';
+import {
+  MIN_TILT_LINE_MM,
+  TILT_COLOUR,
+  TILT_DIGITS,
+  TILT_FINE_FACTOR,
+  TILT_RISE_PER_PX,
+  draggedLine,
+  lineAcross,
+  lineLength,
+  tiltAt,
+  tiltCursor,
+  tiltHandle,
+  tiltSlope,
+  tiltTargetAt,
+  type TiltTarget,
+} from '../lib/tilt';
 
 export interface RoleOutline {
   role: CompareRole;
@@ -32,6 +48,8 @@ interface Props {
   multiOutlines?: MultiOutline[];
   /** Present when the shown mesh is editable */
   brush?: SceneBrush | null;
+  /** Present while adjusting the tilt, in place of the brush */
+  tilt?: SceneTilt | null;
   /** Measured, added and edited state of each probe point, matching probed */
   pointMarks?: PointMark[][] | null;
   /** Where the mesh was actually measured, once points have been added around it */
@@ -45,6 +63,10 @@ const ADDED_MARKER_PX = 3.5;
 const PADDING = { left: 56, right: 110, top: 24, bottom: 48 };
 const MIN_CELL_FOR_VALUES = 38;
 const SPOT_GRADIENT_STOPS = 24;
+const TILT_END_PX = 5;
+const TILT_HANDLE_PX = 6;
+const TILT_ARROW_PX = 12;
+const TILT_SIDE_PX = 18;
 
 interface Layout {
   scale: number;
@@ -76,6 +98,7 @@ export function Heatmap2D({
   outlines = [],
   multiOutlines = [],
   brush = null,
+  tilt = null,
   pointMarks = null,
   measuredArea = null,
   onHover,
@@ -84,6 +107,8 @@ export function Heatmap2D({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [brushPoint, setBrushPoint] = useState<BrushPoint | null>(null);
+  const [tiltHover, setTiltHover] = useState<TiltTarget | null>(null);
+  const [tiltDragging, setTiltDragging] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -155,7 +180,7 @@ export function Heatmap2D({
       ctx.setLineDash([]);
     };
     strokeRect(bed, '#8a919c', []);
-    if (options.showBedOverlay && brush) {
+    if (options.showBedOverlay && (brush || tilt)) {
       ctx.save();
       ctx.strokeStyle = BED_OVERLAY_COLOUR;
       for (const { x0, y0, x1, y1, edge } of bedOverlayLines(bed, surface)) {
@@ -260,6 +285,97 @@ export function Heatmap2D({
     ctx.fillText('Y (mm)', 0, 0);
     ctx.restore();
 
+    if (tilt) {
+      const { line } = tilt.settings;
+      const [sx, sy, ex, ey] = [px(line.x0), py(line.y0), px(line.x1), py(line.y1)];
+      ctx.save();
+      ctx.strokeStyle = TILT_COLOUR;
+      ctx.fillStyle = TILT_COLOUR;
+      const across = lineAcross(line, extent);
+      if (across) {
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(px(across.x0), py(across.y0));
+        ctx.lineTo(px(across.x1), py(across.y1));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      const angle = Math.atan2(ey - sy, ex - sx);
+      const tipX = ex - TILT_END_PX * Math.cos(angle);
+      const tipY = ey - TILT_END_PX * Math.sin(angle);
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - TILT_ARROW_PX * Math.cos(angle - 0.4), tipY - TILT_ARROW_PX * Math.sin(angle - 0.4));
+      ctx.lineTo(tipX - TILT_ARROW_PX * Math.cos(angle + 0.4), tipY - TILT_ARROW_PX * Math.sin(angle + 0.4));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, TILT_END_PX, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ex, ey, TILT_END_PX, 0, Math.PI * 2);
+      ctx.fillStyle = TILT_COLOUR;
+      ctx.fill();
+
+      // + marks the side that rises and − the side that falls, either side of the middle of the line
+      const slope = tiltSlope(tilt.settings);
+      const length = Math.hypot(ex - sx, ey - sy);
+      if (slope !== 0 && length > 0) {
+        const sense = Math.sign(slope);
+        const nx = (-(ey - sy) / length) * sense;
+        const ny = ((ex - sx) / length) * sense;
+        const [mx, my] = [(sx + ex) / 2, (sy + ey) / 2];
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.fillStyle = TILT_COLOUR;
+        for (const [sign, text] of [[1, '+'], [-1, '−']] as const) {
+          const [tx, ty] = [mx + nx * TILT_SIDE_PX * sign, my + ny * TILT_SIDE_PX * sign];
+          ctx.strokeText(text, tx, ty);
+          ctx.fillText(text, tx, ty);
+        }
+      }
+
+      const handle = tiltHandle(line, tilt.bed);
+      if (handle) {
+        const [hx, hy] = [px(handle.x), py(handle.y)];
+        ctx.fillStyle = TILT_COLOUR;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(hx - TILT_HANDLE_PX, hy - TILT_HANDLE_PX, TILT_HANDLE_PX * 2, TILT_HANDLE_PX * 2);
+        ctx.strokeRect(hx - TILT_HANDLE_PX, hy - TILT_HANDLE_PX, TILT_HANDLE_PX * 2, TILT_HANDLE_PX * 2);
+        const rise = tiltAt(tilt.settings, handle.x, handle.y);
+        const label = `${rise >= 0 ? '+' : ''}${rise.toFixed(TILT_DIGITS.mm)} mm`;
+        ctx.font = '11px system-ui, sans-serif';
+        // Toward the middle of the bed, so the label stays on the canvas at the bed's edge
+        const leftward = handle.x > (tilt.bed.minX + tilt.bed.maxX) / 2;
+        const labelW = ctx.measureText(label).width + 8;
+        const labelX = leftward ? hx - TILT_HANDLE_PX - 6 - labelW : hx + TILT_HANDLE_PX + 6;
+        ctx.fillStyle = 'rgba(18, 20, 23, 0.85)';
+        ctx.fillRect(labelX, hy - 9, labelW, 18);
+        ctx.fillStyle = TILT_COLOUR;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, labelX + 4, hy);
+      }
+      ctx.restore();
+    }
+
     // Clipped to the mesh to match the 3D spot, which is drawn on the surface itself
     if (brush && brushPoint) {
       const [r, g, b] = BRUSH_TINT[brush.pull ? 'pull' : 'push'].map((c) => Math.round(c * 255));
@@ -302,9 +418,9 @@ export function Heatmap2D({
 
   // Tracked on the window so a held stroke keeps following the pointer off the mesh and outside the canvas
   const hasBrush = Boolean(brush);
-  const latest = useRef({ toBed, surface, brush });
+  const latest = useRef({ toBed, surface, brush, tilt });
   useEffect(() => {
-    latest.current = { toBed, surface, brush };
+    latest.current = { toBed, surface, brush, tilt };
   });
   useEffect(() => {
     if (!hasBrush) {
@@ -332,7 +448,56 @@ export function Heatmap2D({
     };
   }, [hasBrush]);
 
+  const tiltTargetUnder = (clientX: number, clientY: number): TiltTarget | null => {
+    if (!tilt || !canvasRef.current) return null;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const { line } = tilt.settings;
+    const handle = tiltHandle(line, tilt.bed);
+    return tiltTargetAt(
+      { x: clientX - rect.left, y: clientY - rect.top },
+      { x: px(line.x0), y: py(line.y0) },
+      { x: px(line.x1), y: py(line.y1) },
+      handle && { x: px(handle.x), y: py(handle.y) },
+    );
+  };
+
+  // Dragging anywhere away from the line and its handles draws a new line, since 2D has no camera to move
+  const startTiltDrag = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!tilt) return;
+    event.preventDefault();
+    const target = tiltTargetUnder(event.clientX, event.clientY) ?? 'draw';
+    const from = toBed(event.clientX, event.clientY);
+    const startLine = tilt.settings.line;
+    const handle = tiltHandle(startLine, tilt.bed);
+    let rise = handle ? tiltAt(tilt.settings, handle.x, handle.y) : 0;
+    let lastY = event.clientY;
+    setTiltDragging(true);
+
+    const move = (moved: PointerEvent) => {
+      const { tilt: current, toBed: locate } = latest.current;
+      if (!current) return;
+      if (target === 'handle') {
+        rise += (lastY - moved.clientY) * TILT_RISE_PER_PX * (moved.shiftKey ? TILT_FINE_FACTOR : 1);
+        lastY = moved.clientY;
+        current.onRise(rise);
+        return;
+      }
+      const line = draggedLine(target, startLine, from, locate(moved.clientX, moved.clientY), current.area);
+      if (lineLength(line) >= MIN_TILT_LINE_MM) current.onLine(line);
+    };
+    const release = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('blur', release);
+      setTiltDragging(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('blur', release);
+  };
+
   const handleMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (tilt && !tiltDragging) setTiltHover(tiltTargetUnder(event.clientX, event.clientY));
     const rect = event.currentTarget.getBoundingClientRect();
     const x = extent.minX + (event.clientX - rect.left - layout.left) / layout.scale;
     const y = extent.maxY - (event.clientY - rect.top - layout.top) / layout.scale;
@@ -346,6 +511,10 @@ export function Heatmap2D({
   };
 
   const handleDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (tilt && event.button === 0) {
+      startTiltDrag(event);
+      return;
+    }
     if (!brush || (event.button !== 0 && event.button !== 2)) return;
     const point = toBed(event.clientX, event.clientY);
     if (!brushReaches(point.x, point.y, surface, brush.settings)) return;
@@ -358,7 +527,11 @@ export function Heatmap2D({
     <div ref={containerRef} className="heatmap">
       <canvas
         ref={canvasRef}
-        style={{ width: size.width, height: size.height, cursor: brush && brushPoint ? 'crosshair' : undefined }}
+        style={{
+          width: size.width,
+          height: size.height,
+          cursor: tilt ? tiltCursor(tiltHover, tiltDragging, true) : brush && brushPoint ? 'crosshair' : undefined,
+        }}
         onMouseMove={handleMove}
         onMouseLeave={() => {
           onHover(null);

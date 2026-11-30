@@ -49,9 +49,11 @@ import {
   profileFromGrid,
   recordEdit,
   restoreSnapshot,
+  retiltEditable,
   saveEditables,
   snapshotOf,
   stepHistory,
+  untiltedProfile,
   type EditHistory,
   type EditScope,
   type EditSnapshot,
@@ -60,16 +62,20 @@ import {
 } from './lib/editable';
 import { planExpansion } from './lib/expand';
 import { describeExtension, type ExtensionSettings } from './lib/extrapolate';
+import { TILT_DIGITS, amountIn, describeTilt, fitTilt, tiltHandle, tiltSlope, withRise, type TiltSettings } from './lib/tilt';
 import type { ExtensionChoice } from './components/ExtensionControls';
 import { useAirbrush, usePullModifier } from './useAirbrush';
 import { MeshLibrary } from './components/MeshLibrary';
 import { EditableMeshes } from './components/EditableMeshes';
-import { BrushPanel } from './components/BrushPanel';
+import { EditSection, type EditSectionId } from './components/EditSection';
+import { TiltPanel } from './components/TiltPanel';
+import { ExtendPanel } from './components/ExtendPanel';
+import { BrushPanel, type BrushPause } from './components/BrushPanel';
 import { DataTable } from './components/DataTable';
 import { DisplayOptions } from './components/DisplayOptions';
 import { MeshInfo } from './components/MeshInfo';
 import { ComparisonInfo, MultiComparisonInfo } from './components/ComparisonInfo';
-import { MeshScene, type AverageMesh, type Ghost, type MultiGhost, type SceneBrush } from './components/MeshScene';
+import { MeshScene, type AverageMesh, type Ghost, type MultiGhost, type SceneBrush, type SceneTilt } from './components/MeshScene';
 import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
@@ -137,9 +143,13 @@ const averageableRoles = (roles: RoleKeys): RoleKeys => ({
   a: roles.a && !isEditableKey(roles.a) ? roles.a : null,
   b: roles.b && !isEditableKey(roles.b) ? roles.b : null,
 });
+const tiltSummary = (tilt: TiltSettings) =>
+  tiltSlope(tilt) === 0
+    ? 'off'
+    : `${amountIn(tilt, 'mm').toFixed(TILT_DIGITS.mm)} mm ${tilt.direction === 'anticlockwise' ? '↺' : '↻'}`;
 const signed = (value: number, digits: number) => `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
-// Extension changes this close together, such as one slider drag, undo as a single step
-const EXTENSION_UNDO_GAP_MS = 1000;
+// Extension or tilt changes this close together, such as one slider or handle drag, undo as a single step
+const SETTINGS_UNDO_GAP_MS = 1000;
 
 export function App() {
   const [files, setFiles] = useState<LoadedFile[]>([]);
@@ -159,7 +169,10 @@ export function App() {
   const [pendingExtension, setPendingExtension] = useState<{ id: string; settings: ExtensionSettings } | null>(null);
   // Mesh whose edited added points the user chose to keep, so further changes stop asking until it is edited again
   const [keepExtendedEditsFor, setKeepExtendedEditsFor] = useState<string | null>(null);
-  const extensionEditRef = useRef<{ id: string; at: number } | null>(null);
+  const settingsEditRef = useRef<{ id: string; kind: 'extension' | 'tilt'; at: number } | null>(null);
+  // The open editing step decides what the view does; kept across meshes, starting where editing usually starts
+  const [editSection, setEditSection] = useState<EditSectionId | null>('tilt');
+  const toggleSection = (id: EditSectionId) => setEditSection((open) => (open === id ? null : id));
   const pullModifier = usePullModifier();
   const rolesRef = useRef(roles);
   const multiRef = useRef(multi);
@@ -392,7 +405,7 @@ export function App() {
 
   const startStroke = () => {
     strokeRef.current = { recorded: false };
-    extensionEditRef.current = null;
+    settingsEditRef.current = null;
     setKeepExtendedEditsFor(null);
   };
 
@@ -413,17 +426,20 @@ export function App() {
   const [strokePull, setStrokePull] = useState<boolean | null>(null);
   const airbrush = useAirbrush(brushSettings.strength, startStroke, dab, setStrokePull);
   const isEditing = Boolean(editingMesh);
+  const tiltActive = Boolean(editingMesh?.tilt.enabled && editSection === 'tilt');
+  const brushing = isEditing && editSection === 'modify';
+  const brushPause: BrushPause | null = shownEditable && !editingMesh ? 'comparing' : null;
   const spotPull = strokePull ?? pullModifier;
   const sceneBrush: SceneBrush | null = useMemo(
-    () => (isEditing ? { settings: brushSettings, pull: spotPull, airbrush } : null),
-    [isEditing, brushSettings, spotPull, airbrush],
+    () => (brushing ? { settings: brushSettings, pull: spotPull, airbrush } : null),
+    [brushing, brushSettings, spotPull, airbrush],
   );
 
   const stepEdit = (direction: 'undo' | 'redo') => {
     if (!editingMesh) return;
     const step = stepHistory(editingHistory, snapshotOf(editingMesh), direction);
     if (!step) return;
-    extensionEditRef.current = null;
+    settingsEditRef.current = null;
     setHistories((previous) => ({ ...previous, [editingMesh.id]: step.history }));
     updateEditable(editingMesh.id, (mesh) => restoreSnapshot(mesh, step.points));
   };
@@ -434,7 +450,7 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      if ((event.target as HTMLElement | null)?.closest('input[type="text"], textarea')) return;
+      if ((event.target as HTMLElement | null)?.closest('input[type="text"], input[type="number"], textarea')) return;
       const key = event.key.toLowerCase();
       if (key === 'z' || key === 'y') {
         event.preventDefault();
@@ -481,19 +497,32 @@ export function App() {
     const target = editables.find((mesh) => mesh.id === id);
     const added = target && expansionBed ? planExpansion(target.profile, expansionBed) : null;
     if (!target || !added) return;
-    extensionEditRef.current = null;
+    settingsEditRef.current = null;
     setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
     updateEditable(id, (mesh) => expandEditable(mesh, added, switchToBicubic ? 'bicubic' : undefined));
   };
 
-  const applyExtension = (target: EditableMesh, settings: ExtensionSettings, keepEdits: boolean) => {
+  const recordSettingsEdit = (target: EditableMesh, kind: 'extension' | 'tilt') => {
     const now = Date.now();
-    const last = extensionEditRef.current;
-    if (!last || last.id !== target.id || now - last.at > EXTENSION_UNDO_GAP_MS) {
+    const last = settingsEditRef.current;
+    if (!last || last.id !== target.id || last.kind !== kind || now - last.at > SETTINGS_UNDO_GAP_MS) {
       setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
     }
-    extensionEditRef.current = { id: target.id, at: now };
+    settingsEditRef.current = { id: target.id, kind, at: now };
+  };
+
+  const applyExtension = (target: EditableMesh, settings: ExtensionSettings, keepEdits: boolean) => {
+    recordSettingsEdit(target, 'extension');
     updateEditable(target.id, (mesh) => reextendEditable(mesh, settings, keepEdits));
+  };
+
+  // Tilting needs a bed to measure a mm amount at; failing a printer config, the mesh's own bounds stand in
+  const changeTilt = (id: string, settings: TiltSettings) => {
+    const target = editables.find((mesh) => mesh.id === id);
+    if (!target || !machine) return;
+    const next = fitTilt(settings, machine.bed);
+    recordSettingsEdit(target, 'tilt');
+    updateEditable(id, (mesh) => retiltEditable(mesh, next));
   };
 
   // Before expanding there is nothing to fill, so the settings are simply kept for when it happens
@@ -524,7 +553,7 @@ export function App() {
   const clearShownEdits = (id: string, scope: EditScope) => {
     const target = editables.find((mesh) => mesh.id === id);
     if (!target) return;
-    extensionEditRef.current = null;
+    settingsEditRef.current = null;
     setKeepExtendedEditsFor(null);
     setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
     updateEditable(id, (mesh) => clearEdits(mesh, scope));
@@ -533,7 +562,7 @@ export function App() {
   const revertShownToMeasured = (id: string) => {
     const target = editables.find((mesh) => mesh.id === id);
     if (!target || !isExpanded(target)) return;
-    extensionEditRef.current = null;
+    settingsEditRef.current = null;
     setKeepExtendedEditsFor(null);
     setPendingExtension((pending) => (pending?.id === id ? null : pending));
     setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
@@ -545,10 +574,39 @@ export function App() {
   const shownPendingEdits = shownPending && shownEditable ? editCounts(shownEditable).extended : null;
 
   const shownMarks = useMemo(() => (shownEditable ? pointMarks(shownEditable) : null), [shownEditable]);
+  const shownEditCounts = useMemo(() => (shownEditable ? editCounts(shownEditable) : null), [shownEditable]);
   const shownMeasuredArea = useMemo(() => (shownEditable ? measuredArea(shownEditable) : null), [shownEditable]);
   const expansionNote =
     shownEditable && shownMeasuredArea
       ? `Expanded from ${shownEditable.measured.xCount}×${shownEditable.measured.yCount} measured points to ${shownEditable.profile.xCount}×${shownEditable.profile.yCount}; the added points ${describeExtension(shownEditable.extension)}.`
+      : null;
+  const tiltNote = shownEditable ? describeTilt(shownEditable.tilt) : null;
+  const editNote = [tiltNote, expansionNote].filter(Boolean).join(' ') || null;
+
+  const tiltGhost = useMemo(() => {
+    if (!tiltActive || !editingMesh) return null;
+    const untilted = untiltedProfile(editingMesh);
+    return options.surface === 'mesh' ? interpolatedGrid(untilted) : probedGrid(untilted);
+  }, [tiltActive, editingMesh, options.surface]);
+
+  const sceneTilt: SceneTilt | null =
+    tiltActive && editingMesh && machine && tiltGhost && surface
+      ? {
+        settings: editingMesh.tilt,
+        bed: machine.bed,
+        area: {
+          minX: Math.min(machine.bed.minX, surface.minX),
+          maxX: Math.max(machine.bed.maxX, surface.maxX),
+          minY: Math.min(machine.bed.minY, surface.minY),
+          maxY: Math.max(machine.bed.maxY, surface.maxY),
+        },
+        ghost: tiltGhost,
+        onLine: (line) => changeTilt(editingMesh.id, { ...editingMesh.tilt, preset: 'custom', line }),
+        onRise: (rise) => {
+          const handle = tiltHandle(editingMesh.tilt.line, machine.bed);
+          if (handle) changeTilt(editingMesh.id, withRise(editingMesh.tilt, rise, handle));
+        },
+      }
       : null;
 
   const renameEditable = (id: string, name: string) =>
@@ -602,25 +660,67 @@ export function App() {
           onToggleMulti={toggleMultiMesh}
           onRename={renameEditable}
           onRemove={removeEditable}
-          expansion={expansion}
-          onExpand={expandShown}
-          extension={shownExtension}
-          onChangeExtension={changeExtension}
-          pendingExtensionEdits={shownPendingEdits}
-          onResolveExtension={resolveExtension}
-          onClearEdits={clearShownEdits}
-          onRevertToMeasured={revertShownToMeasured}
-        />
-        {editingMesh && (
-          <BrushPanel
-            brush={brushSettings}
-            onChange={setBrushSettings}
-            canUndo={editingHistory.undo.length > 0}
-            canRedo={editingHistory.redo.length > 0}
-            onUndo={() => stepEdit('undo')}
-            onRedo={() => stepEdit('redo')}
-          />
-        )}
+          canUndo={editingHistory.undo.length > 0}
+          canRedo={editingHistory.redo.length > 0}
+          onUndo={() => stepEdit('undo')}
+          onRedo={() => stepEdit('redo')}
+        >
+          {shownEditable && (
+            <>
+              <div className="edit-sections">
+                <EditSection
+                  step={1}
+                  title="Tilt"
+                  summary={tiltSummary(shownEditable.tilt)}
+                  open={editSection === 'tilt'}
+                  onToggle={() => toggleSection('tilt')}
+                >
+                  <TiltPanel
+                    settings={!shownEditable.tilt.enabled && machine ? fitTilt(shownEditable.tilt, machine.bed) : shownEditable.tilt}
+                    onChange={(settings) => changeTilt(shownEditable.id, settings)}
+                    canAdjust={isEditing}
+                  />
+                </EditSection>
+                <EditSection
+                  step={2}
+                  title="Extend"
+                  summary={isExpanded(shownEditable) ? `${shownEditable.profile.xCount}×${shownEditable.profile.yCount}` : 'not expanded'}
+                  open={editSection === 'extend'}
+                  onToggle={() => toggleSection('extend')}
+                >
+                  {expansion && shownExtension && (
+                    <ExtendPanel
+                      mesh={shownEditable}
+                      expansion={expansion}
+                      onExpand={(switchToBicubic) => expandShown(shownEditable.id, switchToBicubic)}
+                      extension={shownExtension}
+                      onChangeExtension={(settings) => changeExtension(shownEditable.id, settings)}
+                      pendingExtensionEdits={shownPendingEdits}
+                      onResolveExtension={resolveExtension}
+                      onRevertToMeasured={() => revertShownToMeasured(shownEditable.id)}
+                    />
+                  )}
+                </EditSection>
+                <EditSection
+                  step={3}
+                  title="Modify"
+                  summary={shownEditCounts && shownEditCounts.all > 0 ? `${shownEditCounts.all} edited` : 'no edits'}
+                  open={editSection === 'modify'}
+                  onToggle={() => toggleSection('modify')}
+                >
+                  <BrushPanel
+                    brush={brushSettings}
+                    onChange={setBrushSettings}
+                    counts={shownEditCounts ?? editCounts(shownEditable)}
+                    onClearEdits={(scope) => clearShownEdits(shownEditable.id, scope)}
+                    paused={brushPause}
+                  />
+                </EditSection>
+              </div>
+              {ready && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} embedded />}
+            </>
+          )}
+        </EditableMeshes>
         <DisplayOptions
           options={options}
           onChange={setOptions}
@@ -633,7 +733,7 @@ export function App() {
         {multi.length > 0 && (
           <MultiComparisonInfo entries={multiEntries} deviations={deviations} area={averaged?.surface ?? null} partial={partial} />
         )}
-        {ready && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />}
+        {ready && !shownEditable && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />}
       </aside>
 
       <main className="viewport">
@@ -687,6 +787,7 @@ export function App() {
                 average={average}
                 pull={pull}
                 brush={sceneBrush}
+                tilt={sceneTilt}
                 pointMarks={shownMarks}
                 measuredArea={shownMeasuredArea}
                 options={options}
@@ -703,6 +804,7 @@ export function App() {
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
                 brush={showDiffMap || showAverageMap ? null : sceneBrush}
+                tilt={showDiffMap || showAverageMap ? null : sceneTilt}
                 pointMarks={showDiffMap || showAverageMap ? null : shownMarks}
                 measuredArea={showDiffMap || showAverageMap ? null : shownMeasuredArea}
                 onHover={setHover}
@@ -791,7 +893,7 @@ export function App() {
         )}
 
         {showDataTable && shownEditable && (
-          <DataTable profile={shownEditable.profile} expansionNote={expansionNote} onClose={closeDataTable} />
+          <DataTable profile={shownEditable.profile} expansionNote={editNote} onClose={closeDataTable} />
         )}
       </main>
     </div>

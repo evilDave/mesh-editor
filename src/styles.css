@@ -59,6 +59,171 @@ input[type='text']:focus {
   border-color: var(--accent);
 }
 
+input[type='number'] {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: #14171b;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  min-width: 0;
+}
+
+input[type='number']:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+input[type='number']:disabled {
+  opacity: 0.5;
+}
+
+/* The selected editable mesh's workspace spans the whole row beneath it, sharing the selection's accent */
+.mesh-workspace {
+  margin: 2px 0 8px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: rgba(33, 150, 243, 0.06);
+}
+
+.mesh-workspace > .field:first-child {
+  margin-top: 0;
+}
+
+/* Tilt, extend and modify are an accordion, numbered in the order they are best applied; the open one edits */
+.edit-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.edit-section {
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.edit-section.open {
+  border-color: var(--accent);
+}
+
+.edit-section-title {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  text-align: left;
+}
+
+.edit-section-name {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.edit-section-summary {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.edit-section-chevron {
+  width: 10px;
+  color: var(--muted);
+}
+
+.edit-section-body {
+  padding: 0 10px 10px;
+}
+
+.step {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  border-radius: 50%;
+  background: #3a404b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.edit-section.open .step {
+  background: var(--accent);
+}
+
+.mesh-details {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.mesh-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mesh-details .info {
+  margin-top: 6px;
+}
+
+.step-controls {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.step-controls:disabled {
+  color: var(--muted);
+}
+
+.step-hint {
+  font-size: 12px;
+}
+
+/* Fuller instructions are in the tooltip */
+.has-detail {
+  cursor: help;
+}
+
+.has-detail::after {
+  content: ' ⓘ';
+  opacity: 0.7;
+}
+
+.line-entry {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.amount-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.amount-entry input[type='number'] {
+  flex: 1;
+}
+
 .button-row {
   display: flex;
   align-items: center;
@@ -585,6 +750,11 @@ input[type='range']:disabled {
   font-size: 11px;
   white-space: nowrap;
   user-select: none;
+}
+
+.scene-label.tilt-label {
+  color: #facc15;
+  font-weight: 600;
 }
 
 .scene-label.axis-title {

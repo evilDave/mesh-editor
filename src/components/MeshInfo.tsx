@@ -8,6 +8,8 @@ interface Props {
   stats: MeshStats;
   machine: ResolvedMachine;
   probeArea: Rect | null;
+  /** Within an editable mesh's workspace, which already names it, as a section that can be folded away */
+  embedded?: boolean;
 }
 
 const mm = (value: number, digits = 3) => `${value.toFixed(digits)} mm`;
@@ -29,15 +31,33 @@ function sourceNote(source: ResolvedMachine['bedSource'], fileName?: string) {
   return null;
 }
 
-export function MeshInfo({ entry, stats, machine, probeArea }: Props) {
-  const { profile, file } = entry;
+export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }: Props) {
+  const { profile } = entry;
   const algorithm = effectiveAlgorithm(profile);
+
+  if (embedded) {
+    return (
+      <details className="mesh-details">
+        <summary>Details</summary>
+        <MeshInfoBody entry={entry} stats={stats} machine={machine} probeArea={probeArea} algorithm={algorithm} />
+      </details>
+    );
+  }
 
   return (
     <section className="panel">
       <header className="panel-header">
         <h2>{profile.name}</h2>
       </header>
+      <MeshInfoBody entry={entry} stats={stats} machine={machine} probeArea={probeArea} algorithm={algorithm} />
+    </section>
+  );
+}
+
+function MeshInfoBody({ entry, stats, machine, probeArea, algorithm }: Omit<Props, 'embedded'> & { algorithm: string }) {
+  const { profile, file } = entry;
+  return (
+    <>
       <dl className="info">
         <Row label="File">{file.name}</Row>
         <Row label="Modified">{formatTimestamp(file.lastModified)}</Row>
@@ -78,6 +98,6 @@ export function MeshInfo({ entry, stats, machine, probeArea }: Props) {
           <Row label="Probe offset">not found</Row>
         )}
       </dl>
-    </section>
+    </>
   );
 }

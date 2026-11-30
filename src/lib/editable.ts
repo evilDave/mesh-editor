@@ -3,6 +3,7 @@ import type { BedMeshProfile, MachineInfo, Rect } from './klipperConfig';
 import type { LoadedFile, MeshEntry, ResolvedMachine } from './library';
 import { expandProfile, padGrid, tidy, type MeshExpansion } from './expand';
 import { DEFAULT_EXTENSION, FLAT_EXTENSION, extrapolateRegion, sanitiseExtension, type ExtensionSettings } from './extrapolate';
+import { DEFAULT_TILT, sanitiseTilt, tiltGrid, type TiltSettings } from './tilt';
 
 /** Where the probed points sit within the grid; anything outside was added by expanding the mesh */
 export interface MeasuredRegion {
@@ -25,13 +26,15 @@ export interface EditableMesh {
   baseline: number[][];
   /** How the added points are filled, kept so changing it can fill them again */
   extension: ExtensionSettings;
+  /** Applied to the measured points before they are extended, and included in the baseline */
+  tilt: TiltSettings;
   createdAt: number;
   modifiedAt: number;
 }
 
-export type MeshTracking = Pick<EditableMesh, 'measured' | 'baseline' | 'extension'>;
+export type MeshTracking = Pick<EditableMesh, 'measured' | 'baseline' | 'extension' | 'tilt'>;
 /** Everything an undo step restores; the name is left alone so undo never reverts a rename */
-export type EditSnapshot = Pick<EditableMesh, 'profile' | 'measured' | 'baseline' | 'extension'>;
+export type EditSnapshot = Pick<EditableMesh, 'profile' | 'measured' | 'baseline' | 'extension' | 'tilt'>;
 
 export type EditScope = 'all' | 'extended' | 'measured';
 
@@ -96,6 +99,7 @@ export function createEditable(
     measured: tracking ? { ...tracking.measured } : fullRegion(profile),
     baseline: copyGrid(tracking?.baseline ?? profile.points),
     extension: tracking?.extension ?? DEFAULT_EXTENSION,
+    tilt: tracking?.tilt ?? DEFAULT_TILT,
     createdAt: now,
     modifiedAt: now,
   };
@@ -123,11 +127,7 @@ export function expandEditable(
 /** Fills the added points again from the current measured values; edited added points survive only when kept */
 export function reextendEditable(mesh: EditableMesh, extension: ExtensionSettings, keepEdits: boolean): EditableMesh {
   const { profile } = mesh;
-  const spacing = {
-    dx: profile.xCount > 1 ? (profile.maxX - profile.minX) / (profile.xCount - 1) : 0,
-    dy: profile.yCount > 1 ? (profile.maxY - profile.minY) / (profile.yCount - 1) : 0,
-  };
-  const extended = extrapolateRegion(profile.points, mesh.measured, spacing, extension);
+  const extended = extrapolateRegion(profile.points, mesh.measured, spacingOf(profile), extension);
   const marks = pointMarks(mesh);
   return {
     ...mesh,
@@ -142,6 +142,42 @@ export function reextendEditable(mesh: EditableMesh, extension: ExtensionSetting
     modifiedAt: Date.now(),
   };
 }
+
+const spacingOf = (profile: BedMeshProfile) => ({
+  dx: profile.xCount > 1 ? (profile.maxX - profile.minX) / (profile.xCount - 1) : 0,
+  dy: profile.yCount > 1 ? (profile.maxY - profile.minY) / (profile.yCount - 1) : 0,
+});
+
+/**
+ * Swaps the mesh's tilt for another. Hand edits ride along as offsets from the tilted surface, and added points are
+ * filled again from the tilted measured ones, so the order is always tilt, then extend, then hand edits.
+ */
+export function retiltEditable(mesh: EditableMesh, tilt: TiltSettings): EditableMesh {
+  const grid: MeshGrid = { ...mesh.profile, values: mesh.profile.points };
+  const before = tiltGrid(mesh.tilt, grid);
+  const after = tiltGrid(tilt, grid);
+  const shift = (values: number[][]) => values.map((row, j) => row.map((z, i) => z - before[j][i] + after[j][i]));
+  const points = shift(mesh.profile.points);
+  const baseline = shift(mesh.baseline);
+  const tilted: EditableMesh = { ...mesh, profile: { ...mesh.profile, points }, baseline, tilt, modifiedAt: Date.now() };
+  if (!isExpanded(mesh)) return tilted;
+  const marks = pointMarks(mesh);
+  const extended = extrapolateRegion(points, mesh.measured, spacingOf(mesh.profile), mesh.extension);
+  return {
+    ...tilted,
+    profile: {
+      ...tilted.profile,
+      points: points.map((row, j) =>
+        row.map((z, i) => (marks[j][i].added ? extended[j][i] + mesh.profile.points[j][i] - mesh.baseline[j][i] : z)),
+      ),
+    },
+    baseline: baseline.map((row, j) => row.map((z, i) => (marks[j][i].added ? extended[j][i] : z))),
+  };
+}
+
+/** The mesh as it would be without its tilt, for showing where it started */
+export const untiltedProfile = (mesh: EditableMesh): BedMeshProfile =>
+  retiltEditable(mesh, { ...mesh.tilt, enabled: false }).profile;
 
 /** Drops every added point, keeping the measured ones and any edits to them; the algorithm stays as it is */
 export function revertToMeasured(mesh: EditableMesh): EditableMesh {
@@ -187,11 +223,12 @@ export function clearEdits(mesh: EditableMesh, scope: EditScope): EditableMesh {
   };
 }
 
-export const snapshotOf = ({ profile, measured, baseline, extension }: EditableMesh): EditSnapshot => ({
+export const snapshotOf = ({ profile, measured, baseline, extension, tilt }: EditableMesh): EditSnapshot => ({
   profile,
   measured,
   baseline,
   extension,
+  tilt,
 });
 
 export function restoreSnapshot(mesh: EditableMesh, snapshot: EditSnapshot): EditableMesh {
@@ -302,6 +339,7 @@ function withTracking(mesh: StoredMesh): EditableMesh {
     baseline: baselineFits ? baseline : copyGrid(profile.points),
     // Meshes saved before extensions could be chosen were filled flat
     extension: mesh.extension === undefined ? FLAT_EXTENSION : sanitiseExtension(mesh.extension),
+    tilt: sanitiseTilt(mesh.tilt),
   };
 }
 
