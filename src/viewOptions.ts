@@ -5,7 +5,8 @@ export interface ViewOptions {
   showFlat: boolean;
   /** Δ = 0 plane on the difference graph */
   showEquality: boolean;
-  flatAt: 'zero' | 'mean';
+  /** home is the mesh's height where the probe sits with the nozzle at the home position */
+  flatAt: 'home' | 'zero' | 'mean';
   wireframe: boolean;
   scaleGradient: boolean;
   showMeshBounds: boolean;
@@ -21,7 +22,7 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   showProbePoints: true,
   showFlat: true,
   showEquality: true,
-  flatAt: 'zero',
+  flatAt: 'home',
   wireframe: true,
   scaleGradient: true,
   showMeshBounds: true,

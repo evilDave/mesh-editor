@@ -1,4 +1,4 @@
-import { parseKlipperConfig, type BedMeshProfile, type ParsedConfig, type ProbeInfo, type Rect } from './klipperConfig';
+import { parseKlipperConfig, type BedMeshProfile, type HomeInfo, type ParsedConfig, type ProbeInfo, type Rect } from './klipperConfig';
 
 export interface LoadedFile {
   id: string;
@@ -24,6 +24,9 @@ export interface ResolvedMachine {
   probe: ProbeInfo | null;
   probeSource: SettingSource;
   probeFrom?: LoadedFile;
+  home: HomeInfo | null;
+  homeSource: SettingSource;
+  homeFrom?: LoadedFile;
 }
 
 let nextFileId = 1;
@@ -61,6 +64,7 @@ export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedM
   const own = entry.file.config.machine;
   const bedFile = own.bed ? entry.file : files.find((f) => f.config.machine.bed);
   const probeFile = own.probe ? entry.file : files.find((f) => f.config.machine.probe);
+  const homeFile = own.home ? entry.file : files.find((f) => f.config.machine.home);
   const { minX, maxX, minY, maxY } = entry.profile;
 
   return {
@@ -70,7 +74,16 @@ export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedM
     probe: probeFile?.config.machine.probe ?? null,
     probeSource: probeFile ? (probeFile === entry.file ? 'own file' : 'fallback file') : 'none',
     probeFrom: probeFile,
+    home: homeFile?.config.machine.home ?? null,
+    homeSource: homeFile ? (homeFile === entry.file ? 'own file' : 'fallback file') : 'none',
+    homeFrom: homeFile,
   };
+}
+
+/** Where the probe sits while the nozzle is at the home position, the point the mesh's heights are taken against */
+export function homeProbePoint(machine: Pick<ResolvedMachine, 'home' | 'probe'>): { x: number; y: number } | null {
+  if (!machine.home || !machine.probe) return null;
+  return { x: machine.home.x + machine.probe.xOffset, y: machine.home.y + machine.probe.yOffset };
 }
 
 /** Area the probe can physically reach, given the nozzle travel limits and probe offset */

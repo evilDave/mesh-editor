@@ -75,7 +75,7 @@ export interface SceneTilt {
   bed: Rect;
   /** Where the line's ends can go: the bed and the mesh together */
   area: Rect;
-  /** The mesh without its tilt, matching the shown surface */
+  /** The mesh without its tilt, matching the shown surface, which the handle rises from */
   ghost: MeshGrid;
   onLine: (line: TiltLine) => void;
   /** Signed rise at the handle, in mm */
@@ -94,6 +94,8 @@ export interface SceneProps {
   bed: Rect;
   probeArea: Rect | null;
   flatZ: number;
+  /** Where the flat plane's height was taken from, when it is the probe's position with the nozzle at home */
+  flatMark?: { x: number; y: number } | null;
   /** Extent of everything plotted against height: the shown mesh and the ghosts */
   zRange: { min: number; max: number };
   diffZRange: { min: number; max: number } | null;
@@ -107,6 +109,10 @@ export interface SceneProps {
   brush?: SceneBrush | null;
   /** Present while adjusting the tilt, in place of the brush */
   tilt?: SceneTilt | null;
+  /** An editable mesh is shown on its own, whichever editing step is open */
+  editing?: boolean;
+  /** The editable mesh as measured, before tilting, extending or hand edits, drawn as a ghost while editing */
+  original?: MeshGrid | null;
   /** Measured, added and edited state of the shown mesh's probe points, matching probed */
   pointMarks?: PointMark[][] | null;
   /** Where the shown mesh was actually measured, once points have been added around it */
@@ -124,6 +130,12 @@ const AXIS_TITLE_LIFT_MM = 10;
 // Leaves room for the lower axis title between the two stacked graphs
 const STACK_GAP_MM = 22;
 const EQUALITY_COLOUR = '#7ee787';
+// A paler green than the equality plane, so it shows over the white middle of the height palette
+const FLAT_PLANE_COLOUR = '#9be8ab';
+// Enough to tint the mesh where the plane lies above it, while the mesh still reads through
+const FLAT_PLANE_OPACITY = 0.3;
+// Marks the probe's position with the nozzle at home, which the plane's height is taken from
+const FLAT_MARK_RADIUS_MM = 2.5;
 
 const NO_MOUSE_ACTION = -1 as THREE.MOUSE;
 
@@ -908,14 +920,14 @@ function Axes({ bed, baseZ, zAxes, zScale }: { bed: Rect; baseZ: number; zAxes: 
   );
 }
 
-function FlatPlane({ area, z, colour = '#ffffff' }: { area: Rect; z: number; colour?: string }) {
+function FlatPlane({ area, z, colour = '#ffffff', opacity = 0.18 }: { area: Rect; z: number; colour?: string; opacity?: number }) {
   const width = area.maxX - area.minX;
   const depth = area.maxY - area.minY;
   return (
     <group>
       <mesh position={[area.minX + width / 2, area.minY + depth / 2, z]} renderOrder={2}>
         <planeGeometry args={[width, depth]} />
-        <meshBasicMaterial color={colour} transparent opacity={0.18} side={THREE.DoubleSide} depthWrite={false} />
+        <meshBasicMaterial color={colour} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       <Line points={rectOutline(area, z)} color={colour} lineWidth={1} transparent opacity={0.6} />
     </group>
@@ -933,6 +945,7 @@ export function MeshScene({
   bed,
   probeArea,
   flatZ,
+  flatMark = null,
   zRange,
   diffZRange,
   multiGhosts = [],
@@ -940,6 +953,8 @@ export function MeshScene({
   pull = null,
   brush = null,
   tilt = null,
+  editing = false,
+  original = null,
   pointMarks = null,
   measuredArea = null,
   options,
@@ -1013,9 +1028,15 @@ export function MeshScene({
           />
         )}
         {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
-        {tilt && <Surface grid={tilt.ghost} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />}
+        {original && <Surface grid={original} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />}
         {tilt && surface && <TiltOverlay tilt={tilt} grid={surface} zScale={zScale} />}
-        {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} />}
+        {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} colour={FLAT_PLANE_COLOUR} opacity={FLAT_PLANE_OPACITY} />}
+        {options.showFlat && flatMark && (
+          <mesh position={[flatMark.x, flatMark.y, flatZ * zScale]} renderOrder={TILT_RENDER_ORDER}>
+            <sphereGeometry args={[FLAT_MARK_RADIUS_MM, 16, 12]} />
+            <meshBasicMaterial color={EQUALITY_COLOUR} depthTest={false} transparent opacity={0.9} />
+          </mesh>
+        )}
         {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
         {ghosts.map((ghost) => (
           <group key={ghost.role}>
@@ -1056,7 +1077,7 @@ export function MeshScene({
       )}
       {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
 
-      {options.showBedOverlay && (brush || tilt) && overlayGrid && (
+      {options.showBedOverlay && editing && overlayGrid && (
         <group position={[0, 0, overlayShift]}>
           <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
         </group>

@@ -27,9 +27,19 @@ export interface ProbeInfo {
   zOffset: number | null;
 }
 
+export interface HomeInfo {
+  /** Nozzle position when Z is homed */
+  x: number;
+  y: number;
+  /** safe_z_home's home_xy_position, or failing that where X and Y stop after homing */
+  section: 'safe_z_home' | 'endstops';
+}
+
 export interface MachineInfo {
   bed: Rect | null;
   probe: ProbeInfo | null;
+  /** Absent from editable meshes saved before the home position was read */
+  home?: HomeInfo | null;
 }
 
 export interface ParsedConfig {
@@ -189,6 +199,17 @@ function extractProbe(sections: SectionMap): ProbeInfo | null {
   };
 }
 
+function extractHome(sections: SectionMap): HomeInfo | null {
+  const safe = sections.safe_z_home?.home_xy_position;
+  if (safe !== undefined) {
+    const [x, y] = safe.split(',').map((v) => Number(v.trim()));
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y, section: 'safe_z_home' };
+  }
+  const x = sections.stepper_x ? readNumber(sections.stepper_x, 'position_endstop') : null;
+  const y = sections.stepper_y ? readNumber(sections.stepper_y, 'position_endstop') : null;
+  return x !== null && y !== null ? { x, y, section: 'endstops' } : null;
+}
+
 // Klipper writes these through Python's str(), so whole floats keep a trailing ".0"
 const pyFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
@@ -230,7 +251,7 @@ export function parseKlipperConfig(text: string): ParsedConfig {
   const meshes = extractMeshes(sections, warnings);
   return {
     sections,
-    machine: { bed: extractBed(sections), probe: extractProbe(sections) },
+    machine: { bed: extractBed(sections), probe: extractProbe(sections), home: extractHome(sections) },
     meshes,
     warnings,
   };

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseKlipperConfig, type BedMeshProfile } from './klipperConfig';
 import { interpolatedGrid } from './interpolate';
 import { computeStats } from './meshStats';
+import { homeProbePoint } from './library';
 
 const sample = readFileSync(new URL('./__fixtures__/printer.cfg', import.meta.url), 'utf8');
 
@@ -27,6 +28,18 @@ describe('parseKlipperConfig', () => {
     expect(config.machine.probe).toEqual({ section: 'bltouch', xOffset: -34.5, yOffset: -39, zOffset: 2.03 });
     expect(config.sections.extruder.control).toBe('pid');
     expect(config.sections.extruder.pressure_advance).toBe('0.035');
+  });
+
+  it('reads the home position, preferring safe_z_home over the X and Y endstops', () => {
+    expect(config.machine.home).toEqual({ x: 124, y: 116, section: 'safe_z_home' });
+    const endstops = parseKlipperConfig('[stepper_x]\nposition_endstop: 5\n[stepper_y]\nposition_endstop: 230\n');
+    expect(endstops.machine.home).toEqual({ x: 5, y: 230, section: 'endstops' });
+    expect(parseKlipperConfig('[printer]\nkinematics: cartesian\n').machine.home).toBeNull();
+  });
+
+  it('places the probe at the home position plus its offsets', () => {
+    expect(homeProbePoint({ home: config.machine.home ?? null, probe: config.machine.probe })).toEqual({ x: 89.5, y: 77 });
+    expect(homeProbePoint({ home: config.machine.home ?? null, probe: null })).toBeNull();
   });
 
   it('reports malformed meshes as warnings', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createLoadedFile,
+  homeProbePoint,
   listMeshes,
   preferredMesh,
   probeReachableArea,
@@ -20,6 +21,7 @@ import {
   deviationFrom,
   makeLatest,
   probedAgainst,
+  sampleGrid,
   setAveraging,
   toggleMulti,
   toggleRole,
@@ -54,6 +56,7 @@ import {
   snapshotOf,
   stepHistory,
   untiltedProfile,
+  originalProfile,
   type EditHistory,
   type EditScope,
   type EditSnapshot,
@@ -378,7 +381,13 @@ export function App() {
   });
 
   const ready = primary && machine && probed && surface && probedStats && surfaceStats && colourRange;
-  const flatZ = options.flatAt === 'mean' && probedStats ? probedStats.mean : 0;
+  const homeProbe = machine ? homeProbePoint(machine) : null;
+  const flatZ =
+    options.flatAt === 'mean' && probedStats
+      ? probedStats.mean
+      : options.flatAt === 'home' && homeProbe && surface
+        ? sampleGrid(surface, homeProbe.x, homeProbe.y)
+        : 0;
   const bedKey = machine ? `${machine.bed.minX},${machine.bed.maxX},${machine.bed.minY},${machine.bed.maxY}` : '';
 
   // In 2D a comparison replaces the height map with the difference map, and averaging with the average's height map
@@ -589,6 +598,13 @@ export function App() {
     return options.surface === 'mesh' ? interpolatedGrid(untilted) : probedGrid(untilted);
   }, [tiltActive, editingMesh, options.surface]);
 
+  // Every editing step shows where the mesh started, so tilting, extending and hand edits read against the same thing
+  const originalGhost = useMemo(() => {
+    if (!editingMesh) return null;
+    const original = originalProfile(editingMesh);
+    return options.surface === 'mesh' ? interpolatedGrid(original) : probedGrid(original);
+  }, [editingMesh, options.surface]);
+
   const sceneTilt: SceneTilt | null =
     tiltActive && editingMesh && machine && tiltGhost && surface
       ? {
@@ -728,6 +744,7 @@ export function App() {
           hasComparison={Boolean(comparison)}
           hasAverage={Boolean(average)}
           isEditing={isEditing}
+          homeProbe={homeProbe}
         />
         {hasRoles(roles) && <ComparisonInfo a={aEntry} b={bEntry} comparison={comparison} stats={diffStats} />}
         {multi.length > 0 && (
@@ -781,6 +798,7 @@ export function App() {
                 bed={machine.bed}
                 probeArea={probeArea}
                 flatZ={flatZ}
+                flatMark={options.flatAt === 'home' ? homeProbe : null}
                 zRange={zExtent([entry ? selected.surface : null, gridsA.surface, gridsB.surface, ...multiSurfaces])}
                 diffZRange={comparison ? zExtent([comparison.surface.diff]) : null}
                 multiGhosts={multiGhosts}
@@ -788,6 +806,8 @@ export function App() {
                 pull={pull}
                 brush={sceneBrush}
                 tilt={sceneTilt}
+                editing={isEditing}
+                original={originalGhost}
                 pointMarks={shownMarks}
                 measuredArea={shownMeasuredArea}
                 options={options}
@@ -805,6 +825,7 @@ export function App() {
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
                 brush={showDiffMap || showAverageMap ? null : sceneBrush}
                 tilt={showDiffMap || showAverageMap ? null : sceneTilt}
+                editing={isEditing && !showDiffMap && !showAverageMap}
                 pointMarks={showDiffMap || showAverageMap ? null : shownMarks}
                 measuredArea={showDiffMap || showAverageMap ? null : shownMeasuredArea}
                 onHover={setHover}

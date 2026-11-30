@@ -50,6 +50,8 @@ interface Props {
   brush?: SceneBrush | null;
   /** Present while adjusting the tilt, in place of the brush */
   tilt?: SceneTilt | null;
+  /** An editable mesh is shown on its own, whichever editing step is open */
+  editing?: boolean;
   /** Measured, added and edited state of each probe point, matching probed */
   pointMarks?: PointMark[][] | null;
   /** Where the mesh was actually measured, once points have been added around it */
@@ -99,6 +101,7 @@ export function Heatmap2D({
   multiOutlines = [],
   brush = null,
   tilt = null,
+  editing = false,
   pointMarks = null,
   measuredArea = null,
   onHover,
@@ -180,7 +183,7 @@ export function Heatmap2D({
       ctx.setLineDash([]);
     };
     strokeRect(bed, '#8a919c', []);
-    if (options.showBedOverlay && (brush || tilt)) {
+    if (options.showBedOverlay && editing) {
       ctx.save();
       ctx.strokeStyle = BED_OVERLAY_COLOUR;
       for (const { x0, y0, x1, y1, edge } of bedOverlayLines(bed, surface)) {

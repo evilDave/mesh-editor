@@ -8,9 +8,19 @@ interface Props {
   hasAverage?: boolean;
   /** The bed overlay only helps while brushing an editable mesh */
   isEditing?: boolean;
+  /** Where the probe sits with the nozzle at the home position, when the home position and probe are both known */
+  homeProbe?: { x: number; y: number } | null;
 }
 
-export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison, hasAverage = false, isEditing = false }: Props) {
+export function DisplayOptions({
+  options,
+  onChange,
+  hasProbeArea,
+  hasComparison,
+  hasAverage = false,
+  isEditing = false,
+  homeProbe = null,
+}: Props) {
   const set = <K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) => onChange({ ...options, [key]: value });
 
   const toggle = (key: keyof ViewOptions, label: string, disabled = false) => (
@@ -54,10 +64,21 @@ export function DisplayOptions({ options, onChange, hasProbeArea, hasComparison,
       <label className="field">
         <span>Flat plane at</span>
         <select value={options.flatAt} onChange={(event) => set('flatAt', event.target.value as ViewOptions['flatAt'])}>
+          <option value="home" disabled={!homeProbe}>
+            Probe at home{homeProbe ? ` (${homeProbe.x.toFixed(1)}, ${homeProbe.y.toFixed(1)})` : ''}
+          </option>
           <option value="zero">Z = 0</option>
           <option value="mean">Mesh mean</option>
         </select>
       </label>
+      {options.flatAt === 'home' && !homeProbe && (
+        <p
+          className="hint step-hint has-detail"
+          title="Needs [safe_z_home] home_xy_position, or the X and Y position_endstop, plus a probe section with its offsets."
+        >
+          No home position or probe offsets found, so the plane is at Z = 0.
+        </p>
+      )}
 
       <label className="field">
         <span>Z exaggeration ×{options.zScale}</span>

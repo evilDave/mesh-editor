@@ -76,7 +76,7 @@ export function uniqueName(base: string, taken: string[]): string {
 
 /** Falls back to other loaded files rather than freezing a bed guessed from the mesh bounds */
 export function machineFrom(resolved: ResolvedMachine): MachineInfo {
-  return { bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed, probe: resolved.probe };
+  return { bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed, probe: resolved.probe, home: resolved.home };
 }
 
 const copyGrid = (grid: number[][]) => grid.map((row) => [...row]);
@@ -178,6 +178,25 @@ export function retiltEditable(mesh: EditableMesh, tilt: TiltSettings): Editable
 /** The mesh as it would be without its tilt, for showing where it started */
 export const untiltedProfile = (mesh: EditableMesh): BedMeshProfile =>
   retiltEditable(mesh, { ...mesh.tilt, enabled: false }).profile;
+
+/** The measured points before any tilt or hand edits, over the measured area only, for showing where the mesh started */
+export function originalProfile(mesh: EditableMesh): BedMeshProfile {
+  const grid: MeshGrid = { ...mesh.profile, values: mesh.profile.points };
+  const tilt = tiltGrid(mesh.tilt, grid);
+  const { column, row, xCount, yCount } = mesh.measured;
+  return {
+    ...mesh.profile,
+    points: mesh.baseline.slice(row, row + yCount).map((values, j) =>
+      values.slice(column, column + xCount).map((z, i) => z - tilt[row + j][column + i]),
+    ),
+    xCount,
+    yCount,
+    minX: tidy(gridX(grid, column)),
+    maxX: tidy(gridX(grid, column + xCount - 1)),
+    minY: tidy(gridY(grid, row)),
+    maxY: tidy(gridY(grid, row + yCount - 1)),
+  };
+}
 
 /** Drops every added point, keeping the measured ones and any edits to them; the algorithm stays as it is */
 export function revertToMeasured(mesh: EditableMesh): EditableMesh {

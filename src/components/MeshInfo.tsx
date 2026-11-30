@@ -1,5 +1,5 @@
 import { effectiveAlgorithm } from '../lib/interpolate';
-import { formatTimestamp, type MeshEntry, type ResolvedMachine } from '../lib/library';
+import { formatTimestamp, homeProbePoint, type MeshEntry, type ResolvedMachine } from '../lib/library';
 import type { Rect } from '../lib/klipperConfig';
 import type { MeshStats } from '../lib/meshStats';
 
@@ -56,6 +56,7 @@ export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }:
 
 function MeshInfoBody({ entry, stats, machine, probeArea, algorithm }: Omit<Props, 'embedded'> & { algorithm: string }) {
   const { profile, file } = entry;
+  const homeProbe = homeProbePoint(machine);
   return (
     <>
       <dl className="info">
@@ -96,6 +97,16 @@ function MeshInfoBody({ entry, stats, machine, probeArea, algorithm }: Omit<Prop
           </>
         ) : (
           <Row label="Probe offset">not found</Row>
+        )}
+        {machine.home ? (
+          <Row label="Home">
+            {coord(machine.home.x, machine.home.y)}
+            <span className="note"> [{machine.home.section === 'safe_z_home' ? 'safe_z_home' : 'X/Y endstops'}]</span>
+            {sourceNote(machine.homeSource, machine.homeFrom?.name)}
+            {homeProbe && <span className="note">; probe at {coord(homeProbe.x, homeProbe.y)}</span>}
+          </Row>
+        ) : (
+          <Row label="Home">not found</Row>
         )}
       </dl>
     </>
