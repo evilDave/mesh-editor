@@ -8,6 +8,7 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
+- [ ] **ME-25** Drop compatibility with old stored data
 - [ ] **ME-11** Record undo steps through one helper
 - [ ] **ME-12** Split App.tsx into hooks and components
 - [ ] **ME-13** Simplify the 2D overlay conditions
@@ -22,7 +23,9 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
+Why this order: dropping compatibility code (ME-25) comes first because the app is still in development and
+the user doesn't need old stored data to load, so the code should describe only the current data. Restructuring
+App.tsx waits until the features that touch it are in. The README goes near the end so it
 describes the finished state. The interpolation tests (ME-04) were moved to the end because they need Klipper's
 `bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters
 once configs are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the
@@ -128,3 +131,19 @@ won't-fix.
 
 Cover CLI usage, the dev workflow (`npm run dev`, `MESH_EDITOR_CFG`), the editing steps (tilt, extend, modify),
 where edits are stored, and how to get a mesh back onto the printer.
+
+### ME-25 Drop compatibility with old stored data
+
+The app is still in development, and the user has decided that old stored data doesn't need to keep loading. Some code
+still repairs data saved by earlier versions:
+
+- `MachineInfo.home` and `zeroReference` are optional because meshes saved before they were read lack them
+  ([src/lib/klipperConfig.ts](../src/lib/klipperConfig.ts)).
+- `withTracking` in [src/lib/editable.ts](../src/lib/editable.ts) fills in tracking, `machine` and a flat extension
+  for meshes saved before those existed.
+- `sanitiseExtension` in [src/lib/extrapolate.ts](../src/lib/extrapolate.ts) carries over an older shared easing
+  distance.
+
+**Fix:** make the fields required and remove the repairs, so stored and imported meshes must have the current shape
+and are skipped if they don't. Keep the checks that protect against broken or hand-edited files (grid sizes, settings
+in range).
