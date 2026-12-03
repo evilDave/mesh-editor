@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-09 Export and import editable meshes as JSON
+
+Fixed in ce418b8. The selected editable mesh has an Export button, and the panel header has Import…. There is no
+"export all", at the user's choice. Imports go through the same path as loading storage, get new ids and unique
+names, and that path now skips meshes whose points don't match their counts.
+
 ### ME-07 Recognise more probe sections
 
 Fixed in 7193d15. Added `dockable_probe`, `load_cell_probe`, `idm` and eddy-ng's `probe_eddy_ng <name>`. Named
