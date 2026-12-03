@@ -16,9 +16,10 @@ it. Fixed issues are in [dev/archived-issues.md](dev/archived-issues.md) and iss
    it is, and anything the user needs to decide. Mention it if the issue has changed or is already solved.
 3. **Stop and wait.** Do not change code until the user chooses one of these:
    - **Fix:** fix it and run the checks below, then stop for review (step 4).
-   - **Discard:** move it to the top of discarded-issues.md, using the format in its comment: the reason, the
-     original details, and anything found while looking into it. Remove it from issues.md as when archiving, and
-     commit that. No review needed.
+   - **Discard:** remove it from issues.md as when archiving, and commit that. No review needed. The user also says
+     whether to keep a record; ask if they don't. If so, move it to the top of discarded-issues.md, using the format
+     in its comment: the reason, the original details, and anything found while looking into it. If not, it is
+     simply deleted.
    - **Later:** move it to the end of the Order list, update "Why this order" if it mentions it, and commit that.
      No review needed.
 4. **Stop for review (Fix only). Never commit a fix without the user's go-ahead.** When the work looks done, leave
@@ -41,7 +42,8 @@ it. Fixed issues are in [dev/archived-issues.md](dev/archived-issues.md) and iss
   - Remove the issue from the Order list and from Details in issues.md.
   - Fix any sentence in "Why this order" that mentions it.
 - If you find a different bug while working, don't fix it as part of the current issue. Tell the user and offer to
-  add it as a new issue. New IDs are the highest ID in any of the three files plus one, and IDs are never reused.
+  add it as a new issue. New IDs are the highest ID in any of the three files or in the git log plus one (issues
+  discarded without a record are only in the git log), and IDs are never reused.
 - Refactors must not change behaviour. When a lint rule is wrong for some code, disable it on that line with a
   comment saying why, rather than turning it off in the config.
 
