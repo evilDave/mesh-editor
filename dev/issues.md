@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-13** Simplify the 2D overlay conditions
 - [ ] **ME-14** Only build the grids the current view needs
 - [ ] **ME-15** Make `useDisposable` safe when effects re-run
 - [ ] **ME-16** Keep brush strokes cheap on large meshes
@@ -54,12 +53,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-13 Simplify the 2D overlay conditions
-
-The 2D `Heatmap2D` props check `showDiffMap || showAverageMap ? null : …` six times.
-
-**Fix:** derive one overlay mode (or one bundle of edit props) and pass that down.
 
 ### ME-14 Only build the grids the current view needs
 

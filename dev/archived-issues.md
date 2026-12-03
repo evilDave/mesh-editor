@@ -7,6 +7,11 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-13 Simplify the 2D overlay conditions
+
+Fixed in e0b7269. App.tsx derives one `overlay2d` value (kind, surface, probed grid, colour range) for the 2D diff or
+average map, and the Heatmap2D props, legends and point key read from it instead of checking two flags each.
+
 ### ME-12 Split App.tsx into hooks and components
 
 Fixed in a801bd0. Each concern has its own hook in `src/hooks` (files, selection, comparison, editable meshes, machine
