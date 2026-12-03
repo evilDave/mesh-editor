@@ -39,6 +39,7 @@ import {
 import type { Airbrush, BrushPoint } from '../useAirbrush';
 import type { ViewOptions } from '../viewOptions';
 import { PlusTag, RoleTag } from './RoleTag';
+import { CameraRig, ViewCube, type ViewChanger } from './ViewCube';
 
 // Bed coordinates are X/Y with Z up, matching the printer
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -138,6 +139,10 @@ const FLAT_PLANE_OPACITY = 0.3;
 const FLAT_MARK_RADIUS_MM = 2.5;
 
 const NO_MOUSE_ACTION = -1 as THREE.MOUSE;
+// A narrow field of view from further back keeps the bed's edges close to parallel, near an orthographic view, while
+// still showing depth. The start view looks down at about 50° from in front and a little to the left, in bed sizes.
+const DEFAULT_FOV = 20;
+const DEFAULT_VIEW_OFFSET = [-0.8, -2.8, 3.3];
 
 // drei's <Html> chooses the element to attach each label to when it first renders. Left to itself it starts with one
 // element and moves to another in the same render, which leaves two React roots on one label: the label's content can
@@ -1126,6 +1131,8 @@ export function MeshScene({
   const holdOrbit = painting || Boolean(tilt && tiltDragging);
   const surfaceRef = useRef<THREE.Mesh>(null);
   const labelLayerRef = useRef<HTMLDivElement>(null);
+  const viewCubeRef = useRef<HTMLDivElement>(null);
+  const changeViewRef = useRef<ViewChanger | null>(null);
   const spot = useDisposable(createSpotMaterial, []);
   const settings = brush?.settings;
   const pullUp = Boolean(brush?.pull);
@@ -1157,15 +1164,21 @@ export function MeshScene({
   const overlayShift = stacked || average ? 0 : heightShift;
   const centre: [number, number, number] = [(bed.minX + bed.maxX) / 2, (bed.minY + bed.maxY) / 2, 0];
   const size = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY);
+  const startOffset = DEFAULT_VIEW_OFFSET.map((n) => n * size) as [number, number, number];
 
   return (
     <LabelLayerContext value={labelLayerRef}>
       {/* Before the canvas, so its ref is set by the time the scene's labels first render */}
       <div ref={labelLayerRef} className="scene-labels" />
+      <ViewCube
+        cubeRef={viewCubeRef}
+        onPick={(direction) => changeViewRef.current?.(direction)}
+        onHome={() => changeViewRef.current?.(startOffset, Math.hypot(...startOffset))}
+      />
       <Canvas
         camera={{
-          position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3],
-          fov: 40,
+          position: [centre[0] + startOffset[0], centre[1] + startOffset[1], startOffset[2]],
+          fov: DEFAULT_FOV,
           near: 1,
           far: size * 20,
         }}
@@ -1311,6 +1324,7 @@ export function MeshScene({
             onCursorChange={setTiltCursorStyle}
           />
         )}
+        <CameraRig cubeRef={viewCubeRef} changeViewRef={changeViewRef} />
         <OrbitControls
           makeDefault
           target={centre}

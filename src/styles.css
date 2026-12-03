@@ -684,6 +684,10 @@ input[type='range']:disabled {
   pointer-events: none;
 }
 
+.legends.below-view-cube {
+  top: 150px;
+}
+
 .legend {
   display: flex;
   flex-direction: column;
@@ -810,4 +814,68 @@ input[type='range']:disabled {
   background: rgba(33, 150, 243, 0.12);
   font-size: 14px;
   pointer-events: none;
+}
+
+/* The 3D view's view cube, top right of the stage, above the colour legends */
+.view-cube {
+  position: absolute;
+  top: 36px;
+  right: 30px;
+  z-index: 2;
+  width: 76px;
+  height: 76px;
+  user-select: none;
+}
+
+.view-cube-body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.view-cube-facet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  backface-visibility: hidden;
+  pointer-events: none;
+}
+
+.view-cube-facet polygon {
+  fill: #3a404a;
+  stroke: #6b7380;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.view-cube-facet polygon.edge {
+  fill: #323740;
+}
+
+.view-cube-facet polygon.corner {
+  fill: #2c3038;
+}
+
+.view-cube-facet polygon:hover {
+  fill: rgba(42, 140, 230, 0.9);
+}
+
+.view-cube-label {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+
+.view-cube-home {
+  position: absolute;
+  top: -20px;
+  left: -20px;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 18px;
 }

@@ -936,7 +936,7 @@ export function App() {
                 onHover={setHover}
               />
             )}
-            <div className="legends">
+            <div className={options.view === '3d' ? 'legends below-view-cube' : 'legends'}>
               {heightSurface && (
                 <ColourLegend range={colourRange} title={comparison || average ? 'Height' : undefined} />
               )}
