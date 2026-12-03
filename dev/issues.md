@@ -13,6 +13,7 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
+- [ ] **ME-29** Zoom and pan the 2D view
 
 Why this order: the interpolation tests (ME-04) were moved to the end because they need Klipper's `bed_mesh.py`,
 which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters once configs
@@ -59,3 +60,12 @@ the view scales around it. In 3D, try `zoomToCursor` on the `OrbitControls` in
 [src/components/MeshScene.tsx](../src/components/MeshScene.tsx) first, and check that it works with damping, the
 view cube's camera moves and the reset view. Whether the 2D view should get wheel zoom too is for the user to decide
 when picking this up.
+
+### ME-29 Zoom and pan the 2D view
+
+[src/components/Heatmap2D.tsx](../src/components/Heatmap2D.tsx) always fits the whole bed to the panel, so there is
+no way to look closely at one area. The 3D view zooms towards the cursor (ME-27), and 2D should behave the same.
+
+**Fix:** zoom with the scroll wheel about the point under the cursor, add a way to pan once zoomed in and a way back
+to the fitted view. Every place that turns screen positions into bed positions (the brush and tilt tools, the hover
+readout) must use the zoomed layout, and drawing must stay sharp at high zoom.
