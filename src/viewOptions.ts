@@ -16,6 +16,8 @@ export interface ViewOptions {
   showProbeArea: boolean;
   /** Physical bed edges and a 10 mm grid draped over the main mesh */
   showBedOverlay: boolean;
+  /** A loaded test print's first layer, laid over the mesh */
+  showTestPrint: boolean;
   zScale: number;
 }
 
@@ -31,6 +33,7 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   showMeshBounds: true,
   showProbeArea: true,
   showBedOverlay: true,
+  showTestPrint: true,
   zScale: 150,
 };
 

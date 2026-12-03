@@ -18,6 +18,7 @@ import {
 } from '../lib/brush';
 import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
 import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines, drapeLine } from '../lib/bedOverlay';
+import { PRINT_OPACITY, PRINT_TINT, type PrintRaster } from '../printRaster';
 import {
   MIN_TILT_LINE_MM,
   TILT_COLOUR,
@@ -118,6 +119,8 @@ export interface SceneProps {
   pointMarks?: PointMark[][] | null;
   /** Where the shown mesh was actually measured, once points have been added around it */
   measuredArea?: Rect | null;
+  /** A test print's first layer, laid over the main mesh and, outside it, over the bed */
+  print?: PrintRaster | null;
   options: ViewOptions;
   onHover: (point: PointValue | null) => void;
 }
@@ -210,6 +213,21 @@ function createSpotMaterial() {
   });
 }
 
+/** Two triangles per cell, split along the diagonal from the cell's min corner, matching surfaceZ in bedOverlay.ts */
+function surfaceIndices({ xCount, yCount }: MeshGrid): number[] {
+  const indices: number[] = [];
+  for (let j = 0; j < yCount - 1; j++) {
+    for (let i = 0; i < xCount - 1; i++) {
+      const a = j * xCount + i;
+      const b = a + 1;
+      const c = a + xCount;
+      const d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+  return indices;
+}
+
 /** Without a tint the surface is coloured by height; with one it is drawn as a translucent ghost that ignores the pointer */
 function Surface({
   grid,
@@ -249,20 +267,10 @@ function Surface({
         }
       }
     }
-    const indices: number[] = [];
-    for (let j = 0; j < yCount - 1; j++) {
-      for (let i = 0; i < xCount - 1; i++) {
-        const a = j * xCount + i;
-        const b = a + 1;
-        const c = a + xCount;
-        const d = c + 1;
-        indices.push(a, b, d, a, d, c);
-      }
-    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-    g.setIndex(indices);
+    g.setIndex(surfaceIndices(grid));
     g.computeVertexNormals();
     return g;
   }, [grid, zScale, colourRange]);
@@ -947,6 +955,124 @@ function BedOverlay({ grid, bed, zScale }: { grid: MeshGrid; bed: Rect; zScale: 
   );
 }
 
+// Like the brush spot, the print is looked up per fragment from bed X/Y, so it lies exactly on whatever it is drawn on.
+// The bed X/Y is taken after the mesh is placed, since the bed plane is a centred plane moved into position.
+function createPrintMaterial(
+  raster: PrintRaster,
+  texture: THREE.Texture,
+  colour: string,
+  opacity: number,
+  hole: Rect | null = null,
+) {
+  const { rect } = raster;
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMask: { value: texture },
+      uRect: { value: new THREE.Vector4(rect.minX, rect.minY, rect.maxX - rect.minX, rect.maxY - rect.minY) },
+      uColour: { value: new THREE.Color(colour) },
+      uOpacity: { value: opacity },
+      // Left out of the print, as minX, minY, maxX, maxY; an empty rectangle when there is none
+      uHole: {
+        value: hole ? new THREE.Vector4(hole.minX, hole.minY, hole.maxX, hole.maxY) : new THREE.Vector4(0, 0, -1, -1),
+      },
+    },
+    vertexShader: `
+      varying vec2 vBed;
+      void main() {
+        vBed = (modelMatrix * vec4(position, 1.0)).xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMask;
+      uniform vec4 uRect;
+      uniform vec3 uColour;
+      uniform float uOpacity;
+      uniform vec4 uHole;
+      varying vec2 vBed;
+      void main() {
+        if (all(greaterThanEqual(vBed, uHole.xy)) && all(lessThanEqual(vBed, uHole.zw))) discard;
+        vec2 uv = (vBed - uRect.xy) / uRect.zw;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+        float alpha = texture2D(uMask, uv).a * uOpacity;
+        if (alpha <= 0.004) discard;
+        gl_FragColor = vec4(uColour, alpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+}
+
+/** Lifts the bed's copy of the print just clear of the bed's grid lines */
+const PRINT_BED_LIFT_MM = 0.1;
+
+/**
+ * A test print laid over a surface, and over the bed where it reaches past the surface. The bed's copy leaves out the
+ * surface's area, since at a large Z scale the bed lies far enough below the surface for both copies to show.
+ */
+function PrintOverlay({
+  raster,
+  grid,
+  gridShift,
+  bedZ,
+  zScale,
+}: {
+  raster: PrintRaster;
+  grid: MeshGrid | null;
+  gridShift: number;
+  bedZ: number;
+  zScale: number;
+}) {
+  const gl = useThree((state) => state.gl);
+  const texture = useDisposable(() => {
+    const t = new THREE.CanvasTexture(raster.canvas);
+    t.anisotropy = gl.capabilities.getMaxAnisotropy();
+    return t;
+  }, [raster, gl]);
+  const onMesh = useDisposable(
+    () => createPrintMaterial(raster, texture, PRINT_TINT.mesh, PRINT_OPACITY.mesh),
+    [raster, texture],
+  );
+  const onBed = useDisposable(
+    () => createPrintMaterial(raster, texture, PRINT_TINT.bed, PRINT_OPACITY.bed, grid),
+    [raster, texture, grid],
+  );
+  const geometry = useDisposable(() => {
+    const g = new THREE.BufferGeometry();
+    if (!grid) return g;
+    const positions = new Float32Array(grid.xCount * grid.yCount * 3);
+    for (let j = 0; j < grid.yCount; j++) {
+      for (let i = 0; i < grid.xCount; i++) {
+        positions.set([gridX(grid, i), gridY(grid, j), grid.values[j][i] * zScale], (j * grid.xCount + i) * 3);
+      }
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    g.setIndex(surfaceIndices(grid));
+    return g;
+  }, [grid, zScale]);
+  const { rect } = raster;
+
+  return (
+    <group>
+      {grid && (
+        <mesh geometry={geometry} material={onMesh} position={[0, 0, gridShift]} renderOrder={2} raycast={() => null} />
+      )}
+      <mesh
+        position={[(rect.minX + rect.maxX) / 2, (rect.minY + rect.maxY) / 2, bedZ + PRINT_BED_LIFT_MM]}
+        material={onBed}
+        renderOrder={2}
+        raycast={() => null}
+      >
+        <planeGeometry args={[rect.maxX - rect.minX, rect.maxY - rect.minY]} />
+      </mesh>
+    </group>
+  );
+}
+
 function rectOutline(rect: Rect, z: number): [number, number, number][] {
   return [
     [rect.minX, rect.minY, z],
@@ -1120,6 +1246,7 @@ export function MeshScene({
   original = null,
   pointMarks = null,
   measuredArea = null,
+  print = null,
   options,
   onHover,
 }: SceneProps) {
@@ -1299,6 +1426,10 @@ export function MeshScene({
           <group position={[0, 0, overlayShift]}>
             <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
           </group>
+        )}
+
+        {print && (
+          <PrintOverlay raster={print} grid={overlayGrid} gridShift={overlayShift} bedZ={baseZ} zScale={zScale} />
         )}
 
         <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />

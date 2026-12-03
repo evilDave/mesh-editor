@@ -67,6 +67,8 @@ import {
   type MeshTracking,
 } from './lib/editable';
 import { planExpansion } from './lib/expand';
+import { fractionOutside, readFirstLayer } from './lib/gcode';
+import { rasterisePrint } from './printRaster';
 import { describeExtension, type ExtensionSettings } from './lib/extrapolate';
 import {
   TILT_DIGITS,
@@ -102,6 +104,7 @@ import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
 import { PointKey } from './components/PointKey';
+import { TestPrint, type LoadedPrint } from './components/TestPrint';
 
 interface ServedFile {
   name: string;
@@ -192,6 +195,9 @@ export function App() {
   const [histories, setHistories] = useState<Record<string, EditHistory<EditSnapshot>>>({});
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [showDataTable, setShowDataTable] = useState(false);
+  // Kept in memory only: a reload means loading the G-code again
+  const [testPrint, setTestPrint] = useState<LoadedPrint | null>(null);
+  const [loadingPrint, setLoadingPrint] = useState(false);
   const [pendingExtension, setPendingExtension] = useState<{ id: string; settings: ExtensionSettings } | null>(null);
   // Mesh whose edited added points the user chose to keep, so further changes stop asking until it is edited again
   const [keepExtendedEditsFor, setKeepExtendedEditsFor] = useState<string | null>(null);
@@ -707,6 +713,24 @@ export function App() {
       .catch((e: Error) => setError(`Could not import ${file.name}: ${e.message}.`));
   };
 
+  const loadTestPrint = (file: File) => {
+    setLoadingPrint(true);
+    readFirstLayer(file)
+      .then((layer) => {
+        setTestPrint({ name: file.name, layer });
+        setOptions((previous) => ({ ...previous, showTestPrint: true }));
+        setError(null);
+      })
+      .catch((e: Error) => setError(`Could not read ${file.name}: ${e.message}.`))
+      .finally(() => setLoadingPrint(false));
+  };
+  const printRaster = useMemo(() => (testPrint ? rasterisePrint(testPrint.layer) : null), [testPrint]);
+  const shownPrint = options.showTestPrint ? printRaster : null;
+  const printOutside = useMemo(
+    () => (testPrint && surface ? fractionOutside(testPrint.layer, surface) : null),
+    [testPrint, surface],
+  );
+
   const renameEditable = (id: string, name: string) =>
     updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, name }, modifiedAt: Date.now() }));
 
@@ -841,6 +865,14 @@ export function App() {
             </>
           )}
         </EditableMeshes>
+        <TestPrint
+          print={testPrint}
+          loading={loadingPrint}
+          meshArea={surface}
+          outside={printOutside}
+          onLoad={loadTestPrint}
+          onRemove={() => setTestPrint(null)}
+        />
         <DisplayOptions
           options={options}
           onChange={setOptions}
@@ -848,6 +880,7 @@ export function App() {
           hasComparison={Boolean(comparison)}
           hasAverage={Boolean(average)}
           isEditing={isEditing}
+          hasTestPrint={Boolean(testPrint)}
           homeProbe={homeProbe}
           zeroReference={zeroReference}
         />
@@ -960,6 +993,7 @@ export function App() {
                 original={originalGhost}
                 pointMarks={shownMarks}
                 measuredArea={shownMeasuredArea}
+                print={shownPrint}
                 options={options}
                 onHover={setHover}
               />
@@ -992,6 +1026,7 @@ export function App() {
                 editing={isEditing && !showDiffMap && !showAverageMap}
                 pointMarks={showDiffMap || showAverageMap ? null : shownMarks}
                 measuredArea={showDiffMap || showAverageMap ? null : shownMeasuredArea}
+                print={shownPrint}
                 onHover={setHover}
               />
             )}

@@ -8,6 +8,7 @@ interface Props {
   hasAverage?: boolean;
   /** The bed overlay only helps while brushing an editable mesh */
   isEditing?: boolean;
+  hasTestPrint?: boolean;
   /** Where the probe sits with the nozzle at the home position, when the home position and probe are both known */
   homeProbe?: { x: number; y: number } | null;
   /** [bed_mesh] zero_reference_position, when the config sets one */
@@ -21,6 +22,7 @@ export function DisplayOptions({
   hasComparison,
   hasAverage = false,
   isEditing = false,
+  hasTestPrint = false,
   homeProbe = null,
   zeroReference = null,
 }: Props) {
@@ -69,6 +71,7 @@ export function DisplayOptions({
         {toggle('showFlat', 'Flat plane')}
         {toggle('showMeshBounds', 'Mesh area')}
         {toggle('showBedOverlay', 'Bed overlay', !isEditing)}
+        {toggle('showTestPrint', 'Test print', !hasTestPrint)}
         {toggle('showProbeArea', 'Probe reachable area', !hasProbeArea)}
         {toggle('showEquality', hasAverage ? 'Zero plane' : 'Plane of equality', !hasComparison && !hasAverage)}
       </div>

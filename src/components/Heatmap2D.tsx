@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { gridX, gridY, nearestGridPoint, type MeshGrid } from '../lib/interpolate';
 import { colourForValue, cssColour, type ColourRange } from '../lib/colourMap';
 import type { Rect } from '../lib/klipperConfig';
@@ -10,6 +10,7 @@ import type { SceneBrush, SceneTilt } from './MeshScene';
 import type { ViewOptions } from '../viewOptions';
 import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
 import { BED_OVERLAY_COLOUR, BED_OVERLAY_OPACITY, bedOverlayLines } from '../lib/bedOverlay';
+import { PRINT_OPACITY, PRINT_TINT, tintedRaster, type PrintRaster } from '../printRaster';
 import {
   MIN_TILT_LINE_MM,
   TILT_COLOUR,
@@ -56,6 +57,8 @@ interface Props {
   pointMarks?: PointMark[][] | null;
   /** Where the mesh was actually measured, once points have been added around it */
   measuredArea?: Rect | null;
+  /** A test print's first layer, drawn over the map */
+  print?: PrintRaster | null;
   onHover: (point: PointValue | null) => void;
 }
 
@@ -101,6 +104,7 @@ export function Heatmap2D({
   editing = false,
   pointMarks = null,
   measuredArea = null,
+  print = null,
   onHover,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -109,6 +113,10 @@ export function Heatmap2D({
   const [brushPoint, setBrushPoint] = useState<BrushPoint | null>(null);
   const [tiltHover, setTiltHover] = useState<TiltTarget | null>(null);
   const [tiltDragging, setTiltDragging] = useState(false);
+  const printImages = useMemo(
+    () => print && { mesh: tintedRaster(print, PRINT_TINT.mesh), bed: tintedRaster(print, PRINT_TINT.bed) },
+    [print],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -207,6 +215,31 @@ export function Heatmap2D({
         ctx.stroke();
       }
       ctx.restore();
+    }
+    if (print && printImages) {
+      const drawPrint = (image: HTMLCanvasElement, opacity: number, onMesh: boolean) => {
+        ctx.save();
+        ctx.beginPath();
+        if (!onMesh) ctx.rect(0, 0, size.width, size.height);
+        ctx.rect(
+          px(surface.minX),
+          py(surface.maxY),
+          (surface.maxX - surface.minX) * layout.scale,
+          (surface.maxY - surface.minY) * layout.scale,
+        );
+        ctx.clip('evenodd');
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(
+          image,
+          px(print.rect.minX),
+          py(print.rect.maxY),
+          (print.rect.maxX - print.rect.minX) * layout.scale,
+          (print.rect.maxY - print.rect.minY) * layout.scale,
+        );
+        ctx.restore();
+      };
+      drawPrint(printImages.mesh, PRINT_OPACITY.mesh, true);
+      drawPrint(printImages.bed, PRINT_OPACITY.bed, false);
     }
     if (options.showProbeArea && probeArea) strokeRect(probeArea, '#f0a030', [6, 4]);
     if (options.showMeshBounds) strokeRect(surface, '#e8e8e8', []);
