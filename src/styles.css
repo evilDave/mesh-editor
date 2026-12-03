@@ -332,6 +332,8 @@ input[type='range']:disabled {
   inset: 0;
   z-index: 20;
   display: grid;
+  /* Fixed tracks, so the dialog's max size is the backdrop's and long table lines scroll instead of widening it */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.5);
