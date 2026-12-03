@@ -1,7 +1,8 @@
 # Mesh editor issues
 
-Open issues, listed in the order we plan to work on them. Each one is fixed and committed on its own.
-When an issue is done, tick it here, then move it to [archived-issues.md](archived-issues.md) with its commit hash.
+Open issues, listed in the order we plan to work on them. Each one is fixed and committed on its own, then moved to
+[archived-issues.md](archived-issues.md) with its commit hash. How to pick up, describe and close an issue is in
+[../CLAUDE.md](../CLAUDE.md).
 
 IDs are permanent, so the order can change without renumbering.
 

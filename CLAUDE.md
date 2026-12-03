@@ -1,0 +1,85 @@
+# Mesh editor: notes for agents
+
+A Vite + React 19 + three.js (@react-three/fiber, drei) app that visualises, compares and edits Klipper bed meshes
+from printer.cfg files. `bin/mesh-editor.js` is a small CLI server that serves the built app and the config files.
+Run every command below from this directory.
+
+## "Work on the next mesh-editor issue"
+
+Issues live in [dev/issues.md](dev/issues.md). The **Order** list is the plan; the next issue is the first one in
+it. Closed issues are in [dev/archived-issues.md](dev/archived-issues.md), newest first.
+
+1. Read the issue's entry under **Details**, then the code it names. Check that the problem still exists, since
+   earlier fixes sometimes change or solve it.
+2. Describe it to the user: what is wrong and where (with file links), the proposed fix, roughly how big or risky
+   it is, and anything the user needs to decide. Mention it if the issue has changed or is already solved.
+3. **Stop and wait.** Do not change code until the user chooses one of these:
+   - **Fix:** fix it, run the checks below, commit, then archive it.
+   - **Fix, don't commit:** fix it and run the checks, then leave it uncommitted. Say what to verify in the
+     browser if the UI changed. Commit and archive only when the user says so.
+   - **Discard:** archive it as "Closed without a fix", with the reason, and commit that.
+   - **Later:** move it to the end of the Order list, update "Why this order" if it mentions it, and commit that.
+
+## Rules for fixing an issue
+
+- One issue per commit, with only that issue's changes. Write the message as
+  `mesh-editor: <what changed, as a sentence> (ME-XX).`. Explain the why in the body when it isn't obvious.
+- Then archive it in a follow-up commit, `mesh-editor: archive ME-XX, fixed in <hash>.`:
+  - Add an entry at the top of archived-issues.md, using the format in its comment.
+  - Remove the issue from the Order list and from Details in issues.md.
+  - Fix any sentence in "Why this order" that mentions it.
+- If you find a different bug while working, don't fix it as part of the current issue. Tell the user and offer to
+  add it as a new issue. New IDs are the highest ID in either file plus one, and IDs are never reused.
+- Refactors must not change behaviour. When a lint rule is wrong for some code, disable it on that line with a
+  comment saying why, rather than turning it off in the config.
+
+## Checks (all must pass before saying an issue is done)
+
+```sh
+npm run lint          # must report nothing, warnings included
+npm run format:check  # npm run format fixes it
+npm run typecheck
+npm test
+npm run build
+```
+
+## Things that are easy to get wrong
+
+- **TypeScript is installed twice.** typescript-eslint cannot use TypeScript 7 yet, so `typescript` in package.json
+  is an alias for `@typescript/typescript6`, and TypeScript 7 is `@typescript/native`, which provides `tsc`. Keep
+  both until typescript-eslint supports 7 (see typescript-eslint issue #10940).
+- **Lint setup** ([eslint.config.js](eslint.config.js)): ESLint 10 with typescript-eslint recommended,
+  `@eslint-react` (not eslint-plugin-react, which doesn't support ESLint 10), and `eslint-plugin-react-hooks`.
+  react-hooks owns the hooks rules, so @eslint-react's copies are turned off. `useDisposable` is listed under
+  `exhaustive-deps` `additionalHooks`. Vitest rules apply to test files. Prettier uses single quotes and width 120.
+- **3D labels:** every drei `<Html>` in [src/components/MeshScene.tsx](src/components/MeshScene.tsx) must go through
+  `SceneHtml`, which attaches it to a fixed label layer. A plain `<Html>` brings back pmndrs/drei#2867, which wipes
+  label content and makes the scene throw `removeChild` when it unmounts.
+- **Expected console warning:** `THREE.Clock: This module has been deprecated` comes from @react-three/fiber 9.8.x and
+  is harmless. It goes away when fiber 10 is released.
+- **Dependencies:** the user is happy to update to the latest versions when needed. Node is 20.19 on this machine.
+  The user decided not to pin or upgrade Node for now.
+
+## Running and testing in a browser
+
+- `npm run dev` serves `samples/` at http://localhost:5173. Vite allows only one dev server per project, and the
+  user often has one running, so don't start another or kill theirs.
+- For your own testing, run `npm run build`, then `node bin/mesh-editor.js -p <free port> --no-open samples`, and
+  stop it afterwards.
+- To drive the app, install `playwright-core` in your scratchpad, never in this project, and launch the system
+  Chrome:
+
+  ```js
+  chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  ```
+
+  Collect `pageerror` events and console errors, and accept `window.confirm` dialogs (deleting an editable mesh
+  asks). Useful selectors: `.mesh-item`, the "Make editable" and "2D"/"3D" buttons,
+  `[title="Delete editable mesh"]`, `[title="Remove file"]`, `.scene-labels .scene-label`.
+
+- To check whether a bug already existed, stash your changes, rebuild and rerun the same script, then pop the stash
+  and rebuild.
