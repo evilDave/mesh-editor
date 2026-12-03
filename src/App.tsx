@@ -491,6 +491,13 @@ export function App() {
   const updateEditable = (id: string, change: (mesh: EditableMesh) => EditableMesh) =>
     setEditables((previous) => previous.map((mesh) => (mesh.id === id ? change(mesh) : mesh)));
 
+  // Saves the mesh as it is now as an undo step, so call it before making the change
+  const pushUndo = (target: EditableMesh) =>
+    setHistories((previous) => ({
+      ...previous,
+      [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)),
+    }));
+
   const setPoints = (id: string, points: (mesh: EditableMesh) => number[][]) =>
     updateEditable(id, (mesh) => ({
       ...mesh,
@@ -511,11 +518,7 @@ export function App() {
     const stroke = strokeRef.current;
     if (stroke && !stroke.recorded) {
       stroke.recorded = true;
-      const before = snapshotOf(target);
-      setHistories((previous) => ({
-        ...previous,
-        [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, before),
-      }));
+      pushUndo(target);
     }
     setPoints(target.id, (mesh) => applyBrush(mesh.profile, x, y, amount, brushSettings));
   };
@@ -610,7 +613,7 @@ export function App() {
     const added = target && expansionBed ? planExpansion(target.profile, expansionBed) : null;
     if (!target || !added) return;
     settingsEditRef.current = null;
-    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    pushUndo(target);
     updateEditable(id, (mesh) => expandEditable(mesh, added, switchToBicubic ? 'bicubic' : undefined));
   };
 
@@ -618,10 +621,7 @@ export function App() {
     const now = Date.now();
     const last = settingsEditRef.current;
     if (!last || last.id !== target.id || last.kind !== kind || now - last.at > SETTINGS_UNDO_GAP_MS) {
-      setHistories((previous) => ({
-        ...previous,
-        [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)),
-      }));
+      pushUndo(target);
     }
     settingsEditRef.current = { id: target.id, kind, at: now };
   };
@@ -670,7 +670,7 @@ export function App() {
     if (!target) return;
     settingsEditRef.current = null;
     setKeepExtendedEditsFor(null);
-    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    pushUndo(target);
     updateEditable(id, (mesh) => clearEdits(mesh, scope));
   };
 
@@ -680,7 +680,7 @@ export function App() {
     settingsEditRef.current = null;
     setKeepExtendedEditsFor(null);
     setPendingExtension((pending) => (pending?.id === id ? null : pending));
-    setHistories((previous) => ({ ...previous, [id]: recordEdit(previous[id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+    pushUndo(target);
     updateEditable(id, revertToMeasured);
   };
 
