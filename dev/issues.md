@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-07** Recognise more probe sections
@@ -25,10 +24,12 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-18** Undo shortcut fires inside selects and editable text
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
+- [ ] **ME-04** Test interpolation against Klipper's own output
 
-Why this order: interpolation tests come before the Klipper accuracy work, so any change there is checked against
-Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx waits until the
-features that touch it are in. The README goes last so it describes the finished state.
+Why this order: exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx waits
+until the features that touch it are in. The README goes near the end so it describes the finished state. The
+interpolation tests (ME-04) were moved to the end because they need Klipper's `bed_mesh.py`, which this repo doesn't
+contain.
 
 ## Details
 
