@@ -17,6 +17,7 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-18** Undo shortcut fires inside selects and editable text
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
+- [ ] **ME-26** Replace browser alerts and confirms with a reusable dialog
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
@@ -118,3 +119,14 @@ won't-fix.
 
 Cover CLI usage, the dev workflow (`npm run dev`, `MESH_EDITOR_CFG`), the editing steps (tilt, extend, modify),
 where edits are stored, and how to get a mesh back onto the printer.
+
+### ME-26 Replace browser alerts and confirms with a reusable dialog
+
+The app should never use `window.alert`, `window.confirm` or `window.prompt`. They block the page, can't be styled,
+and look different in every browser. Today the only one is the `window.confirm` before deleting an editable mesh in
+[src/components/EditableMeshes.tsx](../src/components/EditableMeshes.tsx).
+
+**Fix:** add one dialog component that any part of the app can use for messages and confirmations (title, message,
+buttons, Escape and Enter, focus kept inside while open), styled like the data table dialog. Replace the delete
+confirmation with it, and turn on ESLint's `no-alert` rule so none come back. Update the browser-testing notes in
+[../CLAUDE.md](../CLAUDE.md), which say to accept `window.confirm` dialogs.
