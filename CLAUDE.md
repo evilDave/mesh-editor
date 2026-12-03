@@ -43,6 +43,14 @@ npm test
 npm run build
 ```
 
+## UI conventions
+
+- **Disable, don't hide, within a view.** A button that can be enabled in the current view (a single mesh, an
+  editable mesh, a difference, an average) stays in place and is disabled when it can't act, so the layout doesn't
+  jump. A button that can never be enabled in a view may be hidden there to keep the toolbar tidy. For example, only
+  one of Make editable / Duplicate / Make average editable is shown at a time, and Data table only with an editable
+  mesh.
+
 ## Things that are easy to get wrong
 
 - **TypeScript is installed twice.** typescript-eslint cannot use TypeScript 7 yet, so `typescript` in package.json

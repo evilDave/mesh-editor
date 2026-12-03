@@ -849,15 +849,24 @@ export function App() {
           <button type="button" disabled={options.view !== '3d'} onClick={() => setViewResets((n) => n + 1)}>
             Reset view
           </button>
-          <button type="button" disabled={!entry || comparing} onClick={makeEntryEditable}>
-            {shownEditable ? 'Duplicate' : 'Make editable'}
-          </button>
-          <button type="button" disabled={!average} onClick={makeAverageEditable}>
-            Make average editable
-          </button>
-          <button type="button" disabled={!shownEditable} onClick={() => setShowDataTable(true)}>
-            Data table
-          </button>
+          {/* Only the button that can act in the current view is shown: averaging offers the average, a single mesh
+              offers itself, and a difference offers neither */}
+          {average ? (
+            <button type="button" onClick={makeAverageEditable}>
+              Make average editable
+            </button>
+          ) : (
+            !comparing && (
+              <button type="button" disabled={!entry} onClick={makeEntryEditable}>
+                {shownEditable ? 'Duplicate' : 'Make editable'}
+              </button>
+            )
+          )}
+          {editingMesh && (
+            <button type="button" onClick={() => setShowDataTable(true)}>
+              Data table
+            </button>
+          )}
           {entry && (
             <span className="toolbar-title">
               {entry.profile.name} <span className="note">· {entry.file.name}</span>
