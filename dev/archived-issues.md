@@ -8,6 +8,11 @@ without a fix are in [discarded-issues.md](discarded-issues.md).
 Fixed in <commit>. One line on what was done.
 -->
 
+### ME-27 Zoom towards the mouse cursor with the scroll wheel
+
+Fixed in b3df658. Turned on `zoomToCursor` on the 3D `OrbitControls`, so the wheel and middle-button zoom keep the point
+under the cursor in place. The orbit centre moves with the zoom. 2D zoom became ME-29.
+
 ### ME-26 Replace browser alerts and confirms with a reusable dialog
 
 Fixed in 5ab7ad4. Added `Dialog` on the native `<dialog>` element, with `DialogProvider` and `useDialogs()` for
