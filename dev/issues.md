@@ -15,6 +15,7 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 - [ ] **ME-26** Replace browser alerts and confirms with a reusable dialog
+- [ ] **ME-27** Zoom towards the mouse cursor with the scroll wheel
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
@@ -104,3 +105,15 @@ and look different in every browser. Today the only one is the `window.confirm` 
 buttons, Escape and Enter, focus kept inside while open), styled like the data table dialog. Replace the delete
 confirmation with it, and turn on ESLint's `no-alert` rule so none come back. Update the browser-testing notes in
 [../CLAUDE.md](../CLAUDE.md), which say to accept `window.confirm` dialogs.
+
+### ME-27 Zoom towards the mouse cursor with the scroll wheel
+
+In 3D, the scroll wheel zooms towards the orbit target (the mesh's centre, or wherever it was panned), not towards
+what is under the mouse. To look closely at one corner you have to zoom, then pan, then zoom again. The 2D view has
+no zoom at all.
+
+**Fix:** zoom into and out from the point under the cursor, so that point stays under the mouse while the rest of
+the view scales around it. In 3D, try `zoomToCursor` on the `OrbitControls` in
+[src/components/MeshScene.tsx](../src/components/MeshScene.tsx) first, and check that it works with damping, the
+view cube's camera moves and the reset view. Whether the 2D view should get wheel zoom too is for the user to decide
+when picking this up.
