@@ -14,11 +14,20 @@ it. Closed issues are in [dev/archived-issues.md](dev/archived-issues.md), newes
 2. Describe it to the user: what is wrong and where (with file links), the proposed fix, roughly how big or risky
    it is, and anything the user needs to decide. Mention it if the issue has changed or is already solved.
 3. **Stop and wait.** Do not change code until the user chooses one of these:
-   - **Fix:** fix it, run the checks below, commit, then archive it.
-   - **Fix, don't commit:** fix it and run the checks, then leave it uncommitted. Say what to verify in the
-     browser if the UI changed. Commit and archive only when the user says so.
-   - **Discard:** archive it as "Closed without a fix", with the reason, and commit that.
+   - **Fix:** fix it and run the checks below, then stop for review (step 4).
+   - **Discard:** archive it as "Closed without a fix", with the reason, and commit that. No review needed.
    - **Later:** move it to the end of the Order list, update "Why this order" if it mentions it, and commit that.
+     No review needed.
+4. **Stop for review (Fix only). Never commit a fix without the user's go-ahead.** When the work looks done, leave
+   everything uncommitted and tell the user:
+   - what changed and why, file by file, with links;
+   - anything that turned out differently from the plan in step 2;
+   - what to check: the steps to try in the browser if the UI changed (which config, what to click, what they
+     should see), and which parts of the diff most need a careful read.
+
+   The user then checks it in the browser and reads the source changes. If they ask for changes, make them and
+   stop for review again. Only when they give the go-ahead, make the issue's commit and then the separate archive
+   commit (see below). The go-ahead for one issue does not carry over to the next.
 
 ## Rules for fixing an issue
 
