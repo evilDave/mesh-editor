@@ -63,7 +63,15 @@ try {
 }
 
 async function serveStatic(urlPath, res) {
-  const relative = path.normalize(decodeURIComponent(urlPath)).replace(/^([/\\])+/, '');
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad request');
+    return;
+  }
+  const relative = path.normalize(decoded).replace(/^([/\\])+/, '');
   let filePath = path.join(distDir, relative);
   if (!filePath.startsWith(distDir) || !existsSync(filePath) || relative === '') {
     filePath = path.join(distDir, 'index.html');
@@ -84,7 +92,11 @@ const server = http.createServer((req, res) => {
     handleFilesRequest(cfgPaths, res);
     return;
   }
-  serveStatic(pathname, res);
+  serveStatic(pathname, res).catch((error) => {
+    console.error(`mesh-editor: ${error.message}`);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
 });
 
 function openBrowser(url) {
