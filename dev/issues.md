@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-23** Overlay a test print's first layer from G-code
 - [ ] **ME-11** Record undo steps through one helper
 - [ ] **ME-12** Split App.tsx into hooks and components
 - [ ] **ME-13** Simplify the 2D overlay conditions
@@ -23,8 +22,7 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: the test-print overlay (ME-23) comes first because it is a new feature that touches App.tsx, and
-restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
+Why this order: restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
 describes the finished state. The interpolation tests (ME-04) were moved to the end because they need Klipper's
 `bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters
 once configs are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the
@@ -130,15 +128,3 @@ won't-fix.
 
 Cover CLI usage, the dev workflow (`npm run dev`, `MESH_EDITOR_CFG`), the editing steps (tilt, extend, modify),
 where edits are stored, and how to get a mesh back onto the printer.
-
-### ME-23 Overlay a test print's first layer from G-code
-
-To find where a test print came out too squished or too thin, the user has to work out by eye where that part of the
-print sat on the mesh. There is no way to show the print on the mesh.
-
-**Fix:** load a sliced G-code file in the browser, parse its first layer's extruding moves (`G0`/`G1`, `G2`/`G3`
-arcs, `G90`/`G91`, `M82`/`M83`, `G92`) in a pure, tested function, and draw them on the shown mesh in 2D and 3D at
-roughly the extrusion width, for any view (single, editable, difference, average). Show the paths as a texture laid over
-the surface so they follow it at any Z scale whatever the segment count. Keep it in memory only, with a toggle and a
-way to remove it, and warn when the print goes outside the meshed area. G-code coordinates are nozzle positions; check
-they match the mesh coordinates. STL/3MF/STEP with manual placement would be a separate issue.

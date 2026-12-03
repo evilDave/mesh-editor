@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-23 Overlay a test print's first layer from G-code
+
+Fixed in bcdef79. A Test print panel loads a G-code file and reads only its first layer, following Klipper's coordinate
+and extrusion modes, arcs and G92. It is drawn as a mask over the shown mesh in 3D and 2D, and on the bed where it
+reaches past the mesh, with a note on how much lies outside. Kept in memory only, as the user chose at the time.
+
 ### ME-10 Tell the user when saving to browser storage fails
 
 Fixed in 5178f92. `saveEditables` returns whether it worked, and a notice pointing to Export stays up while there are
