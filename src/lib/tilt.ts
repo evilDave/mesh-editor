@@ -324,7 +324,7 @@ export function tiltCursor(target: TiltTarget | null, dragging: boolean, canDraw
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-/** Settings saved by an older version, or hand edited, fall back to the defaults field by field */
+/** Settings that are hand edited or out of range fall back to the defaults field by field */
 export function sanitiseTilt(value: unknown): TiltSettings {
   const stored = (value ?? {}) as Partial<TiltSettings>;
   const line = (stored.line ?? {}) as Partial<TiltLine>;

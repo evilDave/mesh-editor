@@ -2,13 +2,7 @@ import { gridX, gridY, type MeshGrid } from './interpolate';
 import type { BedMeshProfile, MachineInfo, Rect } from './klipperConfig';
 import type { LoadedFile, MeshEntry, ResolvedMachine } from './library';
 import { expandProfile, padGrid, tidy, type MeshExpansion } from './expand';
-import {
-  DEFAULT_EXTENSION,
-  FLAT_EXTENSION,
-  extrapolateRegion,
-  sanitiseExtension,
-  type ExtensionSettings,
-} from './extrapolate';
+import { DEFAULT_EXTENSION, extrapolateRegion, sanitiseExtension, type ExtensionSettings } from './extrapolate';
 import { DEFAULT_TILT, sanitiseTilt, tiltGrid, type TiltSettings } from './tilt';
 
 /** Where the probed points sit within the grid; anything outside was added by expanding the mesh */
@@ -365,51 +359,44 @@ export function stepHistory<T>(history: EditHistory<T>, current: T, direction: '
 const isGrid = (value: unknown): value is number[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((v) => typeof v === 'number'));
 
-type StoredMesh = Omit<EditableMesh, keyof MeshTracking> & Partial<MeshTracking>;
+const fitsGrid = (grid: number[][], xCount: number, yCount: number) =>
+  grid.length === yCount && grid.every((row) => row.length === xCount);
 
-// A grid that doesn't match its counts, or bounds that aren't numbers, would break interpolation and rendering
-function isStoredMesh(value: unknown): value is StoredMesh {
-  const mesh = value as Partial<StoredMesh> | null;
+// A grid or tracking that doesn't match the counts, or bounds that aren't numbers, would break interpolation and
+// rendering, so a broken or hand-edited mesh is skipped
+function isValidMesh(value: unknown): value is EditableMesh {
+  const mesh = value as Partial<EditableMesh> | null;
   const profile = mesh?.profile;
   if (typeof mesh?.id !== 'string' || typeof profile?.name !== 'string' || !isGrid(profile.points)) return false;
   const { points, xCount, yCount } = profile;
+  const { measured, baseline, machine } = mesh;
   return (
     [profile.minX, profile.maxX, profile.minY, profile.maxY].every(Number.isFinite) &&
     Number.isInteger(xCount) &&
     Number.isInteger(yCount) &&
-    points.length === yCount &&
-    points.every((row) => row.length === xCount)
-  );
-}
-
-/** Meshes saved before points were tracked, or with tracking that no longer fits, start again as all measured and unedited */
-function withTracking(mesh: StoredMesh): EditableMesh {
-  const { profile, measured, baseline } = mesh;
-  const baselineFits =
-    isGrid(baseline) && baseline.length === profile.yCount && baseline.every((row) => row.length === profile.xCount);
-  const regionFits =
+    fitsGrid(points, xCount, yCount) &&
+    isGrid(baseline) &&
+    fitsGrid(baseline, xCount, yCount) &&
+    typeof machine === 'object' &&
+    machine !== null &&
     measured !== undefined &&
     [measured.column, measured.row, measured.xCount, measured.yCount].every(Number.isInteger) &&
     measured.column >= 0 &&
     measured.row >= 0 &&
     measured.xCount > 0 &&
     measured.yCount > 0 &&
-    measured.column + measured.xCount <= profile.xCount &&
-    measured.row + measured.yCount <= profile.yCount;
-  return {
-    ...mesh,
-    machine: mesh.machine ?? { travel: null, probe: null },
-    measured: regionFits ? measured : fullRegion(profile),
-    baseline: baselineFits ? baseline : copyGrid(profile.points),
-    // Meshes saved before extensions could be chosen were filled flat
-    extension: mesh.extension === undefined ? FLAT_EXTENSION : sanitiseExtension(mesh.extension),
-    tilt: sanitiseTilt(mesh.tilt),
-  };
+    measured.column + measured.xCount <= xCount &&
+    measured.row + measured.yCount <= yCount
+  );
 }
 
-/** The one path every stored or imported mesh goes through, so older data still loads */
+/** The one path every stored or imported mesh goes through; settings out of range fall back to the defaults */
 function readStoredMeshes(stored: unknown): EditableMesh[] {
-  return Array.isArray(stored) ? stored.filter(isStoredMesh).map(withTracking) : [];
+  return Array.isArray(stored)
+    ? stored
+        .filter(isValidMesh)
+        .map((mesh) => ({ ...mesh, extension: sanitiseExtension(mesh.extension), tilt: sanitiseTilt(mesh.tilt) }))
+    : [];
 }
 
 export function loadEditables(): EditableMesh[] {

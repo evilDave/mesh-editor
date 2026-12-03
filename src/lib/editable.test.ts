@@ -11,7 +11,8 @@ import {
   uniqueName,
 } from './editable';
 import { formatMeshProfile, parseKlipperConfig } from './klipperConfig';
-import { FLAT_EXTENSION } from './extrapolate';
+import { sanitiseExtension } from './extrapolate';
+import { sanitiseTilt } from './tilt';
 
 const sample = `[bed_mesh]
 probe_count: 3,3
@@ -102,7 +103,7 @@ describe('saveEditables', () => {
 
 describe('exporting and importing editable meshes', () => {
   const [profile] = parseKlipperConfig(sample).meshes;
-  const machine = { travel: null, probe: null };
+  const machine = { travel: null, probe: null, home: null, zeroReference: null };
   const mesh = createEditable(profile, 'dkc_orig · printer.cfg', machine, []);
   const edited = {
     ...mesh,
@@ -113,19 +114,27 @@ describe('exporting and importing editable meshes', () => {
     expect(parseEditablesFile(exportEditables([edited]))).toEqual([edited]);
   });
 
-  it('reads a bare array as browser storage holds it, filling in tracking older meshes lack', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped to make a mesh saved before tracking
-    const { measured, baseline, extension, tilt, ...old } = mesh;
-    const [read] = parseEditablesFile(JSON.stringify([old]));
-    expect(read.measured).toEqual(measured);
-    expect(read.baseline).toEqual(baseline);
-    expect(read.extension).toEqual(FLAT_EXTENSION);
-    expect(read.tilt).toEqual(tilt);
+  it('reads a bare array as browser storage holds it', () => {
+    expect(parseEditablesFile(JSON.stringify([edited]))).toEqual([edited]);
   });
 
-  it('skips meshes whose points do not match their counts', () => {
-    const broken = { ...mesh, id: 'broken', profile: { ...mesh.profile, xCount: 4 } };
-    expect(parseEditablesFile(exportEditables([broken, mesh])).map((m) => m.id)).toEqual([mesh.id]);
+  it('skips meshes whose points or tracking do not match their counts, or that lack tracking', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped to make a mesh without tracking
+    const { measured, ...untracked } = mesh;
+    const broken = [
+      { ...mesh, id: 'points', profile: { ...mesh.profile, xCount: 4 } },
+      { ...mesh, id: 'baseline', baseline: mesh.baseline.slice(1) },
+      { ...mesh, id: 'region', measured: { ...mesh.measured, xCount: mesh.profile.xCount + 1 } },
+      { ...untracked, id: 'untracked' },
+      { ...mesh, id: 'machine', machine: null },
+    ];
+    expect(parseEditablesFile(JSON.stringify([...broken, mesh])).map((m) => m.id)).toEqual([mesh.id]);
+  });
+
+  it('puts settings that are out of range back to their defaults', () => {
+    const [read] = parseEditablesFile(JSON.stringify([{ ...mesh, extension: { smoothing: -1 }, tilt: null }]));
+    expect(read.extension).toEqual(sanitiseExtension(undefined));
+    expect(read.tilt).toEqual(sanitiseTilt(undefined));
   });
 
   it('explains files it cannot use', () => {

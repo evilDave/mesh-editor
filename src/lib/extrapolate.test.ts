@@ -127,10 +127,6 @@ describe('sanitiseExtension', () => {
     });
   });
 
-  it('carries an older shared easing distance over to the easing that was in use', () => {
-    expect(sanitiseExtension({ easing: 'fade', easeDistance: 40 }).easeDistance).toEqual({ fade: 40, exponential: 5 });
-  });
-
   it('defaults to curvature with exponential easing that halves every 5 mm', () => {
     expect(DEFAULT_EXTENSION).toMatchObject({ method: 'curvature', easing: 'exponential', smoothing: 2 });
     expect(DEFAULT_EXTENSION.easeDistance.exponential).toBe(5);
@@ -154,7 +150,7 @@ describe('extending an editable mesh', () => {
     points: Array.from({ length: 3 }, (_, j) => Array.from({ length: 4 }, (_, i) => 0.01 * i + 0.02 * j)),
   };
   const added = { left: 1, right: 1, front: 1, back: 0 };
-  const mesh = createEditable(profile, 'test', { travel: null, probe: null }, []);
+  const mesh = createEditable(profile, 'test', { travel: null, probe: null, home: null, zeroReference: null }, []);
   const expanded = expandEditable(mesh, added, undefined, slope);
 
   it('fills added points with the chosen method and leaves them unedited', () => {

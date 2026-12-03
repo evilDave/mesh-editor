@@ -122,7 +122,7 @@ const profile = (points: number[][]): BedMeshProfile => ({
 });
 
 describe('retiltEditable', () => {
-  const machine = { travel: null, probe: null };
+  const machine = { travel: null, probe: null, home: null, zeroReference: null };
   const flat = () =>
     createEditable(
       profile([

@@ -63,16 +63,12 @@ const SIMPSON_INTERVALS = 32;
 const within = (value: unknown, { min, max }: { min: number; max: number }): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
-/** Settings saved by an older version, or hand edited, fall back to the defaults field by field */
+/** Settings that are hand edited or out of range fall back to the defaults field by field */
 export function sanitiseExtension(value: unknown): ExtensionSettings {
   const stored = (value ?? {}) as Partial<ExtensionSettings>;
   const fit = (stored.fitPoints ?? {}) as Partial<Record<FittedMethod, number>>;
   const easing = EXTENSION_EASINGS.some((e) => e.value === stored.easing) ? stored.easing! : DEFAULT_EXTENSION.easing;
-  // Older settings kept one distance shared by both easings; it carries over to whichever was in use
-  const shared = stored.easeDistance as unknown;
-  const distances = (typeof shared === 'number' ? { [easing]: shared } : (shared ?? {})) as Partial<
-    Record<DistanceEasing, number>
-  >;
+  const distances = (stored.easeDistance ?? {}) as Partial<Record<DistanceEasing, number>>;
   const distance = (key: DistanceEasing) =>
     within(distances[key], EXTENSION_LIMITS.easeDistance) ? distances[key] : DEFAULT_EXTENSION.easeDistance[key];
   return {

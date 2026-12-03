@@ -39,10 +39,9 @@ export interface MachineInfo {
   /** The toolhead's travel limits from [stepper_x] and [stepper_y]; the bed itself is set in the app (see bed.ts) */
   travel: Rect | null;
   probe: ProbeInfo | null;
-  /** Absent from editable meshes saved before the home position was read */
-  home?: HomeInfo | null;
-  /** [bed_mesh] zero_reference_position; absent from editable meshes saved before it was read */
-  zeroReference?: { x: number; y: number } | null;
+  home: HomeInfo | null;
+  /** [bed_mesh] zero_reference_position */
+  zeroReference: { x: number; y: number } | null;
 }
 
 export interface ParsedConfig {

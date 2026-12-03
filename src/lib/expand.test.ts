@@ -100,7 +100,7 @@ describe('exceedsLagrange', () => {
 });
 
 describe('expandEditable', () => {
-  const mesh = createEditable(measured, 'test', { travel: bed, probe: null }, []);
+  const mesh = createEditable(measured, 'test', { travel: bed, probe: null, home: null, zeroReference: null }, []);
   const edited = {
     ...mesh,
     profile: {
