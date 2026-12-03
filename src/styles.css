@@ -911,6 +911,20 @@ button.danger:hover {
   padding: 2px;
 }
 
+/* The 2D view has no cube, but takes the same box so its home button sits where the 3D one does */
+.heatmap-home {
+  position: absolute;
+  top: 36px;
+  right: 30px;
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+
+.heatmap-home .view-cube-home {
+  pointer-events: auto;
+}
+
 /* Setting the bed's real size, under Machine in the mesh details */
 .bed-editor {
   display: flex;

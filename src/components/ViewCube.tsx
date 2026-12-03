@@ -208,19 +208,33 @@ export function ViewCube({
           );
         })}
       </div>
-      <button type="button" className="view-cube-home" title="Default view" aria-label="Default view" onClick={onHome}>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          {/* A house: pitched roof with eaves, walls, and a door */}
-          <path
-            d="M1.5 8 8 2l6.5 6M3.5 6.5V14h3.5v-4h2v4h3.5V6.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+      <HomeButton onClick={onHome} />
     </div>
+  );
+}
+
+/** Returns to the default view. The 2D view puts it where the 3D view has it, at the view cube's top-left corner */
+export function HomeButton({ onClick, disabled = false }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="view-cube-home"
+      title="Default view"
+      aria-label="Default view"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        {/* A house: pitched roof with eaves, walls, and a door */}
+        <path
+          d="M1.5 8 8 2l6.5 6M3.5 6.5V14h3.5v-4h2v4h3.5V6.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }

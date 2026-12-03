@@ -27,6 +27,21 @@ import {
   tiltTargetAt,
   type TiltTarget,
 } from '../lib/tilt';
+import {
+  FITTED_VIEW,
+  clampView,
+  isFitted,
+  layoutFor,
+  panBy,
+  tickStep,
+  ticks,
+  toBed as bedPointAt,
+  visibleArea,
+  zoomAt,
+  type PlotBox,
+  type View2D,
+} from '../lib/view2d';
+import { HomeButton } from './ViewCube';
 
 export interface RoleOutline {
   role: CompareRole;
@@ -72,23 +87,11 @@ const TILT_END_PX = 5;
 const TILT_HANDLE_PX = 6;
 const TILT_ARROW_PX = 12;
 const TILT_SIDE_PX = 18;
-
-interface Layout {
-  scale: number;
-  left: number;
-  top: number;
-}
-
-function computeLayout(bed: Rect, width: number, height: number): Layout {
-  const bedW = bed.maxX - bed.minX;
-  const bedH = bed.maxY - bed.minY;
-  const scale = Math.min((width - PADDING.left - PADDING.right) / bedW, (height - PADDING.top - PADDING.bottom) / bedH);
-  return {
-    scale,
-    left: PADDING.left + (width - PADDING.left - PADDING.right - bedW * scale) / 2,
-    top: PADDING.top + (height - PADDING.top - PADDING.bottom - bedH * scale) / 2,
-  };
-}
+/** Gap between the plot area and the axis labels. The map may run into it, as far as the tilt line's end circles do */
+const AXIS_GAP_PX = 6;
+/** One notch of a mouse wheel (100 px of deltaY) zooms by about 1.2× */
+const WHEEL_ZOOM_RATE = 0.002;
+const WHEEL_LINE_PX = 16;
 
 export function Heatmap2D({
   surface,
@@ -113,6 +116,9 @@ export function Heatmap2D({
   const [brushPoint, setBrushPoint] = useState<BrushPoint | null>(null);
   const [tiltHover, setTiltHover] = useState<TiltTarget | null>(null);
   const [tiltDragging, setTiltDragging] = useState(false);
+  // Kept when switching meshes so the same area can be compared, and clamped to whatever is shown
+  const [view, setView] = useState<View2D>(FITTED_VIEW);
+  const [panning, setPanning] = useState(false);
   const printImages = useMemo(
     () => print && { mesh: tintedRaster(print, PRINT_TINT.mesh), bed: tintedRaster(print, PRINT_TINT.bed) },
     [print],
@@ -135,7 +141,13 @@ export function Heatmap2D({
     minY: Math.min(bed.minY, surface.minY),
     maxY: Math.max(bed.maxY, surface.maxY),
   };
-  const layout = computeLayout(extent, size.width, size.height);
+  const plot: PlotBox = {
+    left: PADDING.left,
+    top: PADDING.top,
+    width: size.width - PADDING.left - PADDING.right,
+    height: size.height - PADDING.top - PADDING.bottom,
+  };
+  const layout = layoutFor(extent, plot, view);
   const px = (x: number) => layout.left + (x - extent.minX) * layout.scale;
   const py = (y: number) => layout.top + (extent.maxY - y) * layout.scale;
 
@@ -148,6 +160,13 @@ export function Heatmap2D({
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, size.width, size.height);
+
+    // Zoomed in, the map stops short of the axis labels on the left and below. Above and to the right it may run to the
+    // canvas edges, under the home button and legends
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(plot.left - AXIS_GAP_PX, 0, size.width - plot.left + AXIS_GAP_PX, plot.top + plot.height + AXIS_GAP_PX);
+    ctx.clip();
 
     ctx.fillStyle = '#2b2f36';
     ctx.fillRect(
@@ -320,25 +339,6 @@ export function Heatmap2D({
       }
     }
 
-    ctx.fillStyle = '#b8bec8';
-    ctx.font = '11px system-ui, sans-serif';
-    const step = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step)
-      ctx.fillText(String(x), px(x), py(extent.minY) + 6);
-    ctx.fillText('X (mm)', px((bed.minX + bed.maxX) / 2), py(extent.minY) + 24);
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step)
-      ctx.fillText(String(y), px(extent.minX) - 6, py(y));
-    ctx.save();
-    ctx.translate(px(extent.minX) - 40, py((bed.minY + bed.maxY) / 2));
-    ctx.rotate(-Math.PI / 2);
-    ctx.textAlign = 'center';
-    ctx.fillText('Y (mm)', 0, 0);
-    ctx.restore();
-
     if (tilt) {
       const { line } = tilt.settings;
       const [sx, sy, ex, ey] = [px(line.x0), py(line.y0), px(line.x1), py(line.y1)];
@@ -468,22 +468,63 @@ export function Heatmap2D({
       ctx.stroke();
       ctx.restore();
     }
+    ctx.restore();
+
+    // Beside the extent's left and bottom edges, or along the plot area's once those are scrolled out of view
+    const visible = visibleArea(extent, plot, view);
+    const xLabelsY = Math.min(py(extent.minY), plot.top + plot.height) + AXIS_GAP_PX;
+    const yLabelsX = Math.max(px(extent.minX), plot.left) - AXIS_GAP_PX;
+    const fittedStep = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
+    const step = tickStep(fittedStep, clampView(extent, plot, view).zoom);
+    const [fromX, toX] = [Math.max(bed.minX, visible.minX), Math.min(bed.maxX, visible.maxX)];
+    const [fromY, toY] = [Math.max(bed.minY, visible.minY), Math.min(bed.maxY, visible.maxY)];
+    ctx.fillStyle = '#b8bec8';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const x of ticks(fromX, toX, step)) ctx.fillText(String(x), px(x), xLabelsY);
+    if (fromX < toX) ctx.fillText('X (mm)', px((fromX + toX) / 2), xLabelsY + 18);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const y of ticks(fromY, toY, step)) ctx.fillText(String(y), yLabelsX, py(y));
+    if (fromY < toY) {
+      ctx.save();
+      ctx.translate(yLabelsX - 34, py((fromY + toY) / 2));
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.fillText('Y (mm)', 0, 0);
+      ctx.restore();
+    }
   });
 
   const toBed = (clientX: number, clientY: number): BrushPoint => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    return {
-      x: extent.minX + (clientX - rect.left - layout.left) / layout.scale,
-      y: extent.maxY - (clientY - rect.top - layout.top) / layout.scale,
-    };
+    return bedPointAt(extent, layout, { x: clientX - rect.left, y: clientY - rect.top });
   };
 
   // Tracked on the window so a held stroke keeps following the pointer off the mesh and outside the canvas
   const hasBrush = Boolean(brush);
-  const latestRef = useRef({ toBed, surface, brush, tilt });
+  const latestRef = useRef({ toBed, surface, brush, tilt, extent, plot });
   useEffect(() => {
-    latestRef.current = { toBed, surface, brush, tilt };
+    latestRef.current = { toBed, surface, brush, tilt, extent, plot };
   });
+
+  // Added by hand because React's onWheel is passive, so it can't stop the page scrolling
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const { extent: area, plot: box } = latestRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const delta = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : WHEEL_LINE_PX);
+      const factor = Math.exp(-delta * WHEEL_ZOOM_RATE);
+      setView((current) => zoomAt(area, box, current, point, factor));
+    };
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', wheel);
+  }, []);
   useEffect(() => {
     if (!hasBrush) return;
     const update = (event: PointerEvent) => {
@@ -561,11 +602,33 @@ export function Heatmap2D({
     window.addEventListener('blur', release);
   };
 
+  // The middle button always pans. The left and right buttons pan when no tool uses them, as they do in 3D
+  const pansWith = (button: number) => button === 1 || (button === 0 && !tilt && !brush) || (button === 2 && !brush);
+
+  const startPan = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
+    let last = { x: event.clientX, y: event.clientY };
+    setPanning(true);
+    const move = (moved: PointerEvent) => {
+      const [dx, dy] = [moved.clientX - last.x, moved.clientY - last.y];
+      last = { x: moved.clientX, y: moved.clientY };
+      const { extent: area, plot: box } = latestRef.current;
+      setView((current) => panBy(area, box, current, dx, dy));
+    };
+    const release = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('blur', release);
+      setPanning(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('blur', release);
+  };
+
   const handleMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (tilt && !tiltDragging) setTiltHover(tiltTargetUnder(event.clientX, event.clientY));
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = extent.minX + (event.clientX - rect.left - layout.left) / layout.scale;
-    const y = extent.maxY - (event.clientY - rect.top - layout.top) / layout.scale;
+    const { x, y } = toBed(event.clientX, event.clientY);
     const inside = x >= surface.minX && x <= surface.maxX && y >= surface.minY && y <= surface.maxY;
     if (!inside) {
       onHover(null);
@@ -576,6 +639,10 @@ export function Heatmap2D({
   };
 
   const handleDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (pansWith(event.button)) {
+      startPan(event);
+      return;
+    }
     if (tilt && event.button === 0) {
       startTiltDrag(event);
       return;
@@ -595,7 +662,13 @@ export function Heatmap2D({
         style={{
           width: size.width,
           height: size.height,
-          cursor: tilt ? tiltCursor(tiltHover, tiltDragging, true) : brush && brushPoint ? 'crosshair' : undefined,
+          cursor: panning
+            ? 'grabbing'
+            : tilt
+              ? tiltCursor(tiltHover, tiltDragging, true)
+              : brush && brushPoint
+                ? 'crosshair'
+                : undefined,
         }}
         onMouseMove={handleMove}
         onMouseLeave={() => {
@@ -603,8 +676,12 @@ export function Heatmap2D({
           if (brush && !brush.airbrush.active()) setBrushPoint(null);
         }}
         onMouseDown={handleDown}
-        onContextMenu={(event) => brush && event.preventDefault()}
+        // The right button pans or brushes, so it never opens the browser's menu
+        onContextMenu={(event) => event.preventDefault()}
       />
+      <div className="heatmap-home">
+        <HomeButton onClick={() => setView(FITTED_VIEW)} disabled={isFitted(extent, plot, view)} />
+      </div>
     </div>
   );
 }
