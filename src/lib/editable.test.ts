@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EMPTY_HISTORY,
   createEditable,
@@ -6,6 +6,7 @@ import {
   importEditables,
   parseEditablesFile,
   recordEdit,
+  saveEditables,
   stepHistory,
   uniqueName,
 } from './editable';
@@ -72,6 +73,30 @@ describe('uniqueName', () => {
   it('numbers repeated names', () => {
     expect(uniqueName('default', [])).toBe('default');
     expect(uniqueName('default', ['default', 'default 2'])).toBe('default 3');
+  });
+});
+
+describe('saveEditables', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports whether the meshes were stored', () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', { setItem: (key: string, value: string) => stored.set(key, value) });
+    expect(saveEditables([])).toBe(true);
+    expect(stored.size).toBe(1);
+  });
+
+  it('reports failure when storage is full or unavailable', () => {
+    vi.stubGlobal('localStorage', {
+      setItem: () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      },
+    });
+    expect(saveEditables([])).toBe(false);
+    vi.stubGlobal('localStorage', undefined);
+    expect(saveEditables([])).toBe(false);
   });
 });
 

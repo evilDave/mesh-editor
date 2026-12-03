@@ -181,6 +181,8 @@ export function App() {
   const [options, setOptions] = useState<ViewOptions>(DEFAULT_VIEW_OPTIONS);
   const [hover, setHover] = useState<PointValue | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set while the last save to browser storage failed; cleared by the next one that works
+  const [saveFailed, setSaveFailed] = useState(false);
   const [viewResets, setViewResets] = useState(0);
   const [roles, setRoles] = useState<RoleKeys>({ a: null, b: null });
   const [multi, setMulti] = useState<string[]>([]);
@@ -211,7 +213,7 @@ export function App() {
   const editablesRef = useRef(editables);
   useEffect(() => {
     editablesRef.current = editables;
-    const timer = setTimeout(() => saveEditables(editables), 300);
+    const timer = setTimeout(() => setSaveFailed(!saveEditables(editables)), 300);
     return () => clearTimeout(timer);
   }, [editables]);
   useEffect(() => {
@@ -915,6 +917,13 @@ export function App() {
           )}
         </div>
 
+        {saveFailed && editables.length > 0 && (
+          <div className="error" role="alert">
+            Editable meshes could not be saved in this browser&apos;s storage (it may be full or turned off), so changes
+            will be lost when this page closes. Use Export on each mesh you want to keep. This notice goes away once a
+            save works.
+          </div>
+        )}
         {error && (
           <div className="error" role="alert">
             {error}

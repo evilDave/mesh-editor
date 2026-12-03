@@ -417,11 +417,13 @@ export function loadEditables(): EditableMesh[] {
   }
 }
 
-export function saveEditables(meshes: EditableMesh[]) {
+/** False when storage is full or unavailable, so the caller can warn that edits only live in memory */
+export function saveEditables(meshes: EditableMesh[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(meshes));
+    return true;
   } catch {
-    // Storage full or unavailable; edits stay in memory for this session
+    return false;
   }
 }
 
