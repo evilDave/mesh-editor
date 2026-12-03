@@ -877,9 +877,8 @@ input[type='range']:disabled {
   position: absolute;
   top: -20px;
   left: -20px;
-  padding: 0 4px;
-  font-size: 14px;
-  line-height: 18px;
+  display: flex;
+  padding: 2px;
 }
 
 /* Setting the bed's real size, under Machine in the mesh details */

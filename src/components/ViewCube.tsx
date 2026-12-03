@@ -73,12 +73,17 @@ function offsetOf({ azimuth, polar, distance }: ViewAngle, out: THREE.Vector3) {
   return out.set(Math.cos(azimuth) * flat, Math.sin(azimuth) * flat, Math.cos(polar) * distance);
 }
 
-/** Turns the camera to a direction from the orbit target, keeping its distance unless one is given */
-export type ViewChanger = (direction: Vec, distance?: number) => void;
+/**
+ * Turns the camera to a direction from the orbit target, keeping its distance unless one is given. A target moves the
+ * orbit target there too, undoing any panning.
+ */
+export type ViewChanger = (direction: Vec, distance?: number, target?: Vec) => void;
 
 interface Turn {
   from: ViewAngle;
   to: ViewAngle;
+  /** Where the orbit target moves from and to, when it moves */
+  move: { from: THREE.Vector3; to: THREE.Vector3 } | null;
   start: number;
 }
 
@@ -102,7 +107,7 @@ export function CameraRig({
   const scratchRef = useRef({ rotation: new THREE.Matrix4(), offset: new THREE.Vector3(), lastTransform: '' });
 
   useEffect(() => {
-    changeViewRef.current = (direction, distance) => {
+    changeViewRef.current = (direction, distance, target) => {
       if (!controls) return;
       const from = viewAngleOf(camera.position.clone().sub(controls.target));
       const to = viewAngleOf(new THREE.Vector3(...direction));
@@ -110,7 +115,8 @@ export function CameraRig({
       // Go the short way round
       to.azimuth =
         from.azimuth + THREE.MathUtils.euclideanModulo(to.azimuth - from.azimuth + Math.PI, 2 * Math.PI) - Math.PI;
-      turnRef.current = { from, to, start: performance.now() };
+      const move = target ? { from: controls.target.clone(), to: new THREE.Vector3(...target) } : null;
+      turnRef.current = { from, to, move, start: performance.now() };
     };
     return () => {
       changeViewRef.current = null;
@@ -135,6 +141,7 @@ export function CameraRig({
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       const lerp = (key: keyof ViewAngle) => THREE.MathUtils.lerp(running.from[key], running.to[key], eased);
       offsetOf({ azimuth: lerp('azimuth'), polar: lerp('polar'), distance: lerp('distance') }, offset);
+      if (running.move) controls.target.lerpVectors(running.move.from, running.move.to, eased);
       camera.position.copy(controls.target).add(offset);
       camera.lookAt(controls.target);
       if (t >= 1) turnRef.current = null;
@@ -201,8 +208,18 @@ export function ViewCube({
           );
         })}
       </div>
-      <button type="button" className="view-cube-home" title="Default view" onClick={onHome}>
-        ⌂
+      <button type="button" className="view-cube-home" title="Default view" aria-label="Default view" onClick={onHome}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          {/* A house: pitched roof with eaves, walls, and a door */}
+          <path
+            d="M1.5 8 8 2l6.5 6M3.5 6.5V14h3.5v-4h2v4h3.5V6.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </button>
     </div>
   );

@@ -1329,7 +1329,7 @@ export function MeshScene({
       <ViewCube
         cubeRef={viewCubeRef}
         onPick={(direction) => changeViewRef.current?.(direction)}
-        onHome={() => changeViewRef.current?.(startOffset, Math.hypot(...startOffset))}
+        onHome={() => changeViewRef.current?.(startOffset, Math.hypot(...startOffset), centre)}
       />
       <Canvas
         camera={{

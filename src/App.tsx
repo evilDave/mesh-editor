@@ -56,7 +56,6 @@ export function App() {
   const [options, setOptions] = useState<ViewOptions>(DEFAULT_VIEW_OPTIONS);
   const [hover, setHover] = useState<PointValue | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [viewResets, setViewResets] = useState(0);
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [showDataTable, setShowDataTable] = useState(false);
   // The open editing step decides what the view does; kept across meshes, starting where editing usually starts
@@ -420,7 +419,6 @@ export function App() {
         <Toolbar
           view={options.view}
           onView={(view) => setOptions({ ...options, view })}
-          onResetView={() => setViewResets((n) => n + 1)}
           makeEditable={makeEditable}
           onShowDataTable={editingMesh ? () => setShowDataTable(true) : null}
           entry={entry}
@@ -446,7 +444,7 @@ export function App() {
           <div className="stage">
             {options.view === '3d' ? (
               <MeshScene
-                key={`${viewResets}-${bedKey}`}
+                key={bedKey}
                 surface={entry ? selected.surface : null}
                 probed={entry ? selected.probed : null}
                 colourRange={entry ? colourRange : null}

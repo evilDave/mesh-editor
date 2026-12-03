@@ -8,14 +8,13 @@ export type MakeEditable =
 interface Props {
   view: ViewOptions['view'];
   onView: (view: ViewOptions['view']) => void;
-  onResetView: () => void;
   makeEditable: MakeEditable;
   /** Only an editable mesh shown on its own has a data table */
   onShowDataTable: (() => void) | null;
   entry: MeshEntry | null;
 }
 
-export function Toolbar({ view, onView, onResetView, makeEditable, onShowDataTable, entry }: Props) {
+export function Toolbar({ view, onView, makeEditable, onShowDataTable, entry }: Props) {
   return (
     <div className="toolbar">
       <div className="segmented">
@@ -26,9 +25,6 @@ export function Toolbar({ view, onView, onResetView, makeEditable, onShowDataTab
           2D
         </button>
       </div>
-      <button type="button" disabled={view !== '3d'} onClick={onResetView}>
-        Reset view
-      </button>
       {/* Only the button that can act in the current view is shown: averaging offers the average, a single mesh
           offers itself, and a difference offers neither */}
       {makeEditable?.kind === 'average' && (

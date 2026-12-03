@@ -42,8 +42,9 @@ load that file: the app looks for each setting in the mesh's own file first, the
 Each loaded file lists its meshes. Click one to show it. The info panel below gives its probed heights, the mesh
 settings, and the machine details it was matched with (bed, probe offsets, home position).
 
-- **3D / 2D** switches between the surface and a top-down heat map. **Reset view** and the view cube set the 3D
-  camera: drag to orbit, right-drag to pan, scroll or middle-drag to zoom.
+- **3D / 2D** switches between the surface and a top-down heat map. In 3D, drag to orbit, right-drag to pan, and
+  scroll or middle-drag to zoom. Click the view cube to look from a side or corner, and its house button to go back
+  to the starting view.
 - **Display** chooses whether the surface follows the interpolated mesh or just the probed points, the Z
   exaggeration, where the flat reference plane sits, and overlays such as probe points, the mesh area and the area
   the probe can reach.
