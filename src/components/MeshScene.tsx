@@ -129,6 +129,10 @@ const BED_GAP_MM = 6;
 const GHOST_OPACITY = 0.3;
 const HIGHLIGHT_OPACITY = 0.5;
 const HIGHLIGHT_LIGHTEN = 0.2;
+// Pulls a ghost slightly towards the camera, so where it nearly matches the surface under it, such as the fringe of a
+// brush stroke, it wins the depth test everywhere instead of pixel by pixel (z-fighting). Where it is clearly below, it
+// stays hidden.
+const GHOST_POLYGON_OFFSET = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 };
 const TAG_LIFT_MM = 6;
 const AXIS_TITLE_LIFT_MM = 10;
 // Leaves room for the lower axis title between the two stacked graphs
@@ -336,6 +340,7 @@ function Surface({
             opacity={highlighted ? HIGHLIGHT_OPACITY : GHOST_OPACITY}
             side={THREE.DoubleSide}
             depthWrite={false}
+            {...GHOST_POLYGON_OFFSET}
           />
         </mesh>
         {wireframe && (
