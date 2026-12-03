@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-28 Ghost surfaces z-fight with the surface they nearly match
+
+Fixed in f247d2e. Ghost surfaces get a negative polygon offset, not the positive one the issue suggested, so they keep their
+even tint where they match the surface and stay hidden where they are clearly below. WebGL doesn't offset lines, so the
+ghost grid lines are unchanged; they looked fine with their existing lift.
+
 ### ME-15 Make `useDisposable` safe when effects re-run
 
 Fixed in 8ec4dcc. When the effect re-runs for an object it already disposed, as StrictMode does in development, the hook
