@@ -24,7 +24,7 @@ describe('parseKlipperConfig', () => {
   });
 
   it('extracts bed limits and probe offsets, keeping main config values not overridden by SAVE_CONFIG', () => {
-    expect(config.machine.bed).toEqual({ minX: 0, maxX: 248, minY: 0, maxY: 228 });
+    expect(config.machine.travel).toEqual({ minX: 0, maxX: 248, minY: 0, maxY: 228 });
     expect(config.machine.probe).toEqual({ section: 'bltouch', xOffset: -34.5, yOffset: -39, zOffset: 2.03 });
     expect(config.sections.extruder.control).toBe('pid');
     expect(config.sections.extruder.pressure_advance).toBe('0.035');

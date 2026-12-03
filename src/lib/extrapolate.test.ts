@@ -154,7 +154,7 @@ describe('extending an editable mesh', () => {
     points: Array.from({ length: 3 }, (_, j) => Array.from({ length: 4 }, (_, i) => 0.01 * i + 0.02 * j)),
   };
   const added = { left: 1, right: 1, front: 1, back: 0 };
-  const mesh = createEditable(profile, 'test', { bed: null, probe: null }, []);
+  const mesh = createEditable(profile, 'test', { travel: null, probe: null }, []);
   const expanded = expandEditable(mesh, added, undefined, slope);
 
   it('fills added points with the chosen method and leaves them unedited', () => {

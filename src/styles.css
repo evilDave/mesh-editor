@@ -879,3 +879,31 @@ input[type='range']:disabled {
   font-size: 14px;
   line-height: 18px;
 }
+
+/* Setting the bed's real size, under Machine in the mesh details */
+.bed-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.bed-editor > .bed-editor {
+  margin-top: 0;
+}
+
+.bed-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+  width: 100%;
+}
+
+.bed-fields .field {
+  margin-top: 4px;
+}
+
+.bed-fields input {
+  width: 100%;
+  min-width: 0;
+}

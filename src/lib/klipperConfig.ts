@@ -36,7 +36,8 @@ export interface HomeInfo {
 }
 
 export interface MachineInfo {
-  bed: Rect | null;
+  /** The toolhead's travel limits from [stepper_x] and [stepper_y]; the bed itself is set in the app (see bed.ts) */
+  travel: Rect | null;
   probe: ProbeInfo | null;
   /** Absent from editable meshes saved before the home position was read */
   home?: HomeInfo | null;
@@ -189,7 +190,7 @@ function extractMeshes(sections: SectionMap, warnings: string[]): BedMeshProfile
   return meshes;
 }
 
-function extractBed(sections: SectionMap): Rect | null {
+function extractTravel(sections: SectionMap): Rect | null {
   const x = sections.stepper_x;
   const y = sections.stepper_y;
   if (!x || !y) return null;
@@ -278,7 +279,7 @@ export function parseKlipperConfig(text: string): ParsedConfig {
   return {
     sections,
     machine: {
-      bed: extractBed(sections),
+      travel: extractTravel(sections),
       probe: extractProbe(sections),
       home: extractHome(sections),
       zeroReference: extractZeroReference(sections),

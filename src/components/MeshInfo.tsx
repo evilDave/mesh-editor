@@ -2,6 +2,8 @@ import { effectiveAlgorithm } from '../lib/interpolate';
 import { formatTimestamp, homeProbePoint, type MeshEntry, type ResolvedMachine } from '../lib/library';
 import type { Rect } from '../lib/klipperConfig';
 import type { MeshStats } from '../lib/meshStats';
+import { travelKey } from '../lib/bed';
+import { BedEditor } from './BedEditor';
 
 interface Props {
   entry: MeshEntry;
@@ -10,6 +12,8 @@ interface Props {
   probeArea: Rect | null;
   /** The mesh's height at the zero reference, or null when there is none or it lies outside the mesh */
   referenceZ: number | null;
+  /** Sets the bed's real size for this printer, or null to go back to the travel limits */
+  onSetBed?: (bed: Rect | null) => void;
   /** Within an editable mesh's workspace, which already names it, as a section that can be folded away */
   embedded?: boolean;
 }
@@ -33,10 +37,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function sourceNote(source: ResolvedMachine['bedSource'], fileName?: string) {
   if (source === 'fallback file') return <span className="note"> from {fileName}</span>;
   if (source === 'mesh bounds') return <span className="note"> (mesh bounds; no stepper limits found)</span>;
+  if (source === 'set in app') return <span className="note"> (set here)</span>;
   return null;
 }
 
-export function MeshInfo({ entry, stats, machine, probeArea, referenceZ, embedded = false }: Props) {
+export function MeshInfo({ entry, stats, machine, probeArea, referenceZ, onSetBed, embedded = false }: Props) {
   const { profile } = entry;
   const algorithm = effectiveAlgorithm(profile);
 
@@ -50,6 +55,7 @@ export function MeshInfo({ entry, stats, machine, probeArea, referenceZ, embedde
           machine={machine}
           probeArea={probeArea}
           referenceZ={referenceZ}
+          onSetBed={onSetBed}
           algorithm={algorithm}
         />
       </details>
@@ -67,6 +73,7 @@ export function MeshInfo({ entry, stats, machine, probeArea, referenceZ, embedde
         machine={machine}
         probeArea={probeArea}
         referenceZ={referenceZ}
+        onSetBed={onSetBed}
         algorithm={algorithm}
       />
     </section>
@@ -79,6 +86,7 @@ function MeshInfoBody({
   machine,
   probeArea,
   referenceZ,
+  onSetBed,
   algorithm,
 }: Omit<Props, 'embedded'> & { algorithm: string }) {
   const { profile, file } = entry;
@@ -116,8 +124,30 @@ function MeshInfoBody({
       <dl className="info">
         <Row label="Bed">
           {rect(machine.bed)}
-          {sourceNote(machine.bedSource, machine.bedFrom?.name)}
+          {machine.bedSource === 'set in app' ? (
+            sourceNote(machine.bedSource)
+          ) : (
+            <span className="note">
+              {' '}
+              (travel limits{machine.travelSource === 'fallback file' && ` from ${machine.travelFrom?.name}`}
+              {machine.travelSource === 'mesh bounds' && '; none found, so the mesh bounds'})
+            </span>
+          )}
+          {onSetBed && (
+            <BedEditor
+              key={travelKey(machine.travel)}
+              bed={machine.bed}
+              isSet={machine.bedSource === 'set in app'}
+              onSet={onSetBed}
+            />
+          )}
         </Row>
+        {machine.bedSource === 'set in app' && (
+          <Row label="Travel">
+            {rect(machine.travel)}
+            {sourceNote(machine.travelSource, machine.travelFrom?.name)}
+          </Row>
+        )}
         {machine.probe ? (
           <>
             <Row label="Probe offset">

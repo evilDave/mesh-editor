@@ -7,6 +7,7 @@ import {
   preferredMesh,
   probeReachableArea,
   resolveMachine,
+  withSetBed,
   type LoadedFile,
   type MeshEntry,
 } from './lib/library';
@@ -67,8 +68,19 @@ import {
   type MeshTracking,
 } from './lib/editable';
 import { planExpansion } from './lib/expand';
-import { fractionOutside, readFirstLayer } from './lib/gcode';
+import { fractionOutside, readFirstLayer, readSlicerBed, simplifyLayer } from './lib/gcode';
+import {
+  loadBedSettings,
+  saveBedSettings,
+  shouldOfferSlicerBed,
+  travelKey,
+  withBed,
+  withDeclined,
+  type BedSettings,
+} from './lib/bed';
+import type { Rect } from './lib/klipperConfig';
 import { rasterisePrint } from './printRaster';
+import { loadPrint, savePrint, type LoadedPrint } from './printStore';
 import { describeExtension, type ExtensionSettings } from './lib/extrapolate';
 import {
   TILT_DIGITS,
@@ -104,7 +116,7 @@ import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
 import { PointKey } from './components/PointKey';
-import { TestPrint, type LoadedPrint } from './components/TestPrint';
+import { TestPrint } from './components/TestPrint';
 
 interface ServedFile {
   name: string;
@@ -195,9 +207,11 @@ export function App() {
   const [histories, setHistories] = useState<Record<string, EditHistory<EditSnapshot>>>({});
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [showDataTable, setShowDataTable] = useState(false);
-  // Kept in memory only: a reload means loading the G-code again
+  // Kept in browser storage, simplified, so it is still there after a reload
   const [testPrint, setTestPrint] = useState<LoadedPrint | null>(null);
   const [loadingPrint, setLoadingPrint] = useState(false);
+  const [printNotKept, setPrintNotKept] = useState(false);
+  const [bedSettings, setBedSettings] = useState<BedSettings>(loadBedSettings);
   const [pendingExtension, setPendingExtension] = useState<{ id: string; settings: ExtensionSettings } | null>(null);
   // Mesh whose edited added points the user chose to keep, so further changes stop asking until it is edited again
   const [keepExtendedEditsFor, setKeepExtendedEditsFor] = useState<string | null>(null);
@@ -222,6 +236,17 @@ export function App() {
     const timer = setTimeout(() => setSaveFailed(!saveEditables(editables)), 300);
     return () => clearTimeout(timer);
   }, [editables]);
+  useEffect(() => {
+    saveBedSettings(bedSettings);
+  }, [bedSettings]);
+  // A print loaded before storage answers wins over the stored one
+  useEffect(() => {
+    let current = true;
+    void loadPrint().then((stored) => current && stored && setTestPrint((previous) => previous ?? stored));
+    return () => {
+      current = false;
+    };
+  }, []);
   useEffect(() => {
     const flush = () => saveEditables(editablesRef.current);
     window.addEventListener('pagehide', flush);
@@ -394,14 +419,20 @@ export function App() {
   const primary = entry ?? aEntry ?? bEntry ?? latestEntry;
   const { probed, surface } = entry ? selected : aEntry ? gridsA : bEntry ? gridsB : gridsLatest;
 
-  const machine = useMemo(() => (primary ? resolveMachine(primary, files) : null), [primary, files]);
+  const machine = useMemo(() => {
+    if (!primary) return null;
+    const resolved = resolveMachine(primary, files);
+    return withSetBed(resolved, bedSettings[travelKey(resolved.travel)]?.bed);
+  }, [primary, files, bedSettings]);
+  const bedSettingKey = machine ? travelKey(machine.travel) : null;
   const probedStats = useMemo(() => (probed ? computeStats(probed) : null), [probed]);
   const surfaceStats = useMemo(() => (surface ? computeStats(surface) : null), [surface]);
   const colourRange = useMemo(
     () => (surfaceStats ? colourRangeFor(surfaceStats, options.scaleGradient) : null),
     [surfaceStats, options.scaleGradient],
   );
-  const probeArea = machine?.probe ? probeReachableArea(machine.bed, machine.probe) : null;
+  // Where the probe can go depends on how far the toolhead travels, not on where the bed is
+  const probeArea = machine?.probe ? probeReachableArea(machine.travel, machine.probe) : null;
 
   const comparison = useMemo(
     () =>
@@ -713,17 +744,33 @@ export function App() {
       .catch((e: Error) => setError(`Could not import ${file.name}: ${e.message}.`));
   };
 
+  const keepTestPrint = (print: LoadedPrint | null) => {
+    setTestPrint(print);
+    setPrintNotKept(false);
+    void savePrint(print).then((saved) => setPrintNotKept(!saved && Boolean(print)));
+  };
   const loadTestPrint = (file: File) => {
     setLoadingPrint(true);
-    readFirstLayer(file)
-      .then((layer) => {
-        setTestPrint({ name: file.name, layer });
+    Promise.all([readFirstLayer(file), readSlicerBed(file)])
+      .then(([layer, slicerBed]) => {
+        keepTestPrint({ name: file.name, layer: simplifyLayer(layer), slicerBed });
         setOptions((previous) => ({ ...previous, showTestPrint: true }));
         setError(null);
       })
       .catch((e: Error) => setError(`Could not read ${file.name}: ${e.message}.`))
       .finally(() => setLoadingPrint(false));
   };
+  const changeBedSetting = (change: (settings: BedSettings, key: string) => BedSettings) => {
+    if (bedSettingKey) setBedSettings((previous) => change(previous, bedSettingKey));
+  };
+  const setBed = (bed: Rect | null) => changeBedSetting((settings, key) => withBed(settings, key, bed));
+  const bedOffer =
+    testPrint?.slicerBed &&
+    machine &&
+    bedSettingKey &&
+    shouldOfferSlicerBed(testPrint.slicerBed, machine.bed, bedSettings[bedSettingKey])
+      ? testPrint.slicerBed
+      : null;
   const printRaster = useMemo(() => (testPrint ? rasterisePrint(testPrint.layer) : null), [testPrint]);
   const shownPrint = options.showTestPrint ? printRaster : null;
   const printOutside = useMemo(
@@ -859,6 +906,7 @@ export function App() {
                   machine={machine}
                   probeArea={probeArea}
                   referenceZ={referenceZ}
+                  onSetBed={setBed}
                   embedded
                 />
               )}
@@ -870,8 +918,16 @@ export function App() {
           loading={loadingPrint}
           meshArea={surface}
           outside={printOutside}
+          bedOffer={bedOffer}
+          bedInUse={machine?.bed ?? null}
+          bedIsTravel={machine?.bedSource !== 'set in app'}
+          onUseSlicerBed={() => bedOffer && setBed(bedOffer)}
+          onDeclineSlicerBed={() =>
+            bedOffer && changeBedSetting((settings, key) => withDeclined(settings, key, bedOffer))
+          }
+          notKept={printNotKept}
           onLoad={loadTestPrint}
-          onRemove={() => setTestPrint(null)}
+          onRemove={() => keepTestPrint(null)}
         />
         <DisplayOptions
           options={options}
@@ -900,6 +956,7 @@ export function App() {
             machine={machine}
             probeArea={probeArea}
             referenceZ={referenceZ}
+            onSetBed={setBed}
           />
         )}
       </aside>

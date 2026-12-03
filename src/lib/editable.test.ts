@@ -102,7 +102,7 @@ describe('saveEditables', () => {
 
 describe('exporting and importing editable meshes', () => {
   const [profile] = parseKlipperConfig(sample).meshes;
-  const machine = { bed: null, probe: null };
+  const machine = { travel: null, probe: null };
   const mesh = createEditable(profile, 'dkc_orig · printer.cfg', machine, []);
   const edited = {
     ...mesh,

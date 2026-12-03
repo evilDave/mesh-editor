@@ -24,12 +24,17 @@ export interface MeshEntry {
   profile: BedMeshProfile;
 }
 
-export type SettingSource = 'own file' | 'fallback file' | 'mesh bounds' | 'none';
+/** 'set in app' is the bed the user set, which takes the place of the travel limits */
+export type SettingSource = 'own file' | 'fallback file' | 'mesh bounds' | 'set in app' | 'none';
 
 export interface ResolvedMachine {
+  /** How far the toolhead can travel, from the stepper limits, or the mesh bounds when there are none */
+  travel: Rect;
+  travelSource: SettingSource;
+  /** The bed itself: as set in the app, or else the travel limits */
   bed: Rect;
   bedSource: SettingSource;
-  bedFrom?: LoadedFile;
+  travelFrom?: LoadedFile;
   probe: ProbeInfo | null;
   probeSource: SettingSource;
   probeFrom?: LoadedFile;
@@ -84,16 +89,20 @@ export function preferredMesh(file: LoadedFile): string | null {
 /** Uses the mesh's own file first, then the first loaded file that has the setting, then the mesh itself */
 export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedMachine {
   const own = entry.file.config.machine;
-  const bedFile = own.bed ? entry.file : files.find((f) => f.config.machine.bed);
+  const travelFile = own.travel ? entry.file : files.find((f) => f.config.machine.travel);
   const probeFile = own.probe ? entry.file : files.find((f) => f.config.machine.probe);
   const homeFile = own.home ? entry.file : files.find((f) => f.config.machine.home);
   const referenceFile = own.zeroReference ? entry.file : files.find((f) => f.config.machine.zeroReference);
   const { minX, maxX, minY, maxY } = entry.profile;
+  const travel = travelFile?.config.machine.travel ?? { minX, maxX, minY, maxY };
+  const travelSource = travelFile ? (travelFile === entry.file ? 'own file' : 'fallback file') : 'mesh bounds';
 
   return {
-    bed: bedFile?.config.machine.bed ?? { minX, maxX, minY, maxY },
-    bedSource: bedFile ? (bedFile === entry.file ? 'own file' : 'fallback file') : 'mesh bounds',
-    bedFrom: bedFile,
+    travel,
+    travelSource,
+    bed: travel,
+    bedSource: travelSource,
+    travelFrom: travelFile,
     probe: probeFile?.config.machine.probe ?? null,
     probeSource: probeFile ? (probeFile === entry.file ? 'own file' : 'fallback file') : 'none',
     probeFrom: probeFile,
@@ -104,6 +113,11 @@ export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedM
     zeroReferenceSource: referenceFile ? (referenceFile === entry.file ? 'own file' : 'fallback file') : 'none',
     zeroReferenceFrom: referenceFile,
   };
+}
+
+/** The machine with the bed the user set in place of the travel limits */
+export function withSetBed(machine: ResolvedMachine, bed: Rect | null | undefined): ResolvedMachine {
+  return bed ? { ...machine, bed, bedSource: 'set in app' } : machine;
 }
 
 /** Where the probe sits while the nozzle is at the home position, the point the mesh's heights are taken against */

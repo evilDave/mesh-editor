@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LINE_WIDTH_MM, fractionOutside, parseFirstLayer, readFirstLayer, type FirstLayer } from './gcode';
+import {
+  DEFAULT_LINE_WIDTH_MM,
+  fractionOutside,
+  parseFirstLayer,
+  readFirstLayer,
+  readSlicerBed,
+  simplifyLayer,
+  slicerBed,
+  type FirstLayer,
+} from './gcode';
 
 const gcode = (...lines: string[]) => lines.join('\n');
 
@@ -149,5 +158,55 @@ describe('fractionOutside', () => {
   it('is 0 for a rectangle around everything and 1 for one that misses it', () => {
     expect(fractionOutside(layer, { minX: -1, maxX: 50, minY: -1, maxY: 50 })).toBe(0);
     expect(fractionOutside(layer, { minX: 100, maxX: 200, minY: 100, maxY: 200 })).toBe(1);
+  });
+});
+
+describe('simplifyLayer', () => {
+  const layer = (points: number[]): FirstLayer => ({
+    z: 0.2,
+    paths: [{ width: 0.4, points }],
+    bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 },
+    length: 0,
+  });
+
+  it('drops points that barely move the line and keeps corners', () => {
+    const simplified = simplifyLayer(layer([0, 0, 5, 0.01, 10, 0, 10, 10]), 0.05);
+    expect(simplified.paths[0].points).toEqual([0, 0, 10, 0, 10, 10]);
+  });
+
+  it('keeps a line that doubles back on itself', () => {
+    expect(simplifyLayer(layer([0, 0, 10, 0, 0, 0]), 0.05).paths[0].points).toEqual([0, 0, 10, 0, 0, 0]);
+  });
+
+  it('keeps the sample within the tolerance of where it was while dropping a third of its points', () => {
+    const sample = parseFirstLayer(
+      readFileSync(new URL('../../samples/bed-level-test.gcode', import.meta.url), 'utf8'),
+    )!;
+    const count = (l: FirstLayer) => l.paths.reduce((n, path) => n + path.points.length, 0);
+    const simplified = simplifyLayer(sample);
+    expect(count(simplified)).toBeLessThan(count(sample) * 0.7);
+    expect(simplified.length).toBe(sample.length);
+  });
+});
+
+describe('slicerBed', () => {
+  it('reads OrcaSlicer and PrusaSlicer bed settings as a rectangle', () => {
+    expect(slicerBed('; printable_area = 0x0,232x0,232x228,0x228')).toEqual({ minX: 0, maxX: 232, minY: 0, maxY: 228 });
+    expect(slicerBed('; foo = 1\n; bed_shape = -5x-5,245x-5,245x245,-5x245\n')).toEqual({
+      minX: -5,
+      maxX: 245,
+      minY: -5,
+      maxY: 245,
+    });
+  });
+
+  it('is null when there is no usable shape', () => {
+    expect(slicerBed('G1 X10\n; printable_height = 250')).toBeNull();
+    expect(slicerBed('; bed_shape = 0x0,0x0')).toBeNull();
+  });
+
+  it('finds the bed at the end of the sample', async () => {
+    const text = readFileSync(new URL('../../samples/bed-level-test.gcode', import.meta.url), 'utf8');
+    await expect(readSlicerBed(new Blob([text]))).resolves.toEqual({ minX: 0, maxX: 232, minY: 0, maxY: 228 });
   });
 });

@@ -293,3 +293,67 @@ export function fractionOutside(layer: FirstLayer, rect: Rect): number {
   }
   return Math.max(0, 1 - inside / layer.length);
 }
+
+// An eighth of a typical line width, and half a pixel in the overlay at 10 px/mm, so simplifying doesn't show
+export const SIMPLIFY_TOLERANCE_MM = 0.05;
+
+/** Douglas–Peucker: keeps the points a line moves away from by more than the tolerance */
+function simplifyPoints(points: number[], tolerance: number): number[] {
+  const count = points.length / 2;
+  if (count <= 2) return points;
+  const keep = new Uint8Array(count);
+  keep[0] = keep[count - 1] = 1;
+  const stack: [number, number][] = [[0, count - 1]];
+  while (stack.length) {
+    const [first, last] = stack.pop()!;
+    const [ax, ay, bx, by] = [points[first * 2], points[first * 2 + 1], points[last * 2], points[last * 2 + 1]];
+    const [dx, dy] = [bx - ax, by - ay];
+    const lengthSq = dx * dx + dy * dy;
+    let worst = -1;
+    let worstDistance = tolerance;
+    for (let k = first + 1; k < last; k++) {
+      const [px, py] = [points[k * 2] - ax, points[k * 2 + 1] - ay];
+      // Distance from the segment, so a path that doubles back on itself is not cut short
+      const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / lengthSq));
+      const distance = Math.hypot(px - t * dx, py - t * dy);
+      if (distance > worstDistance) [worst, worstDistance] = [k, distance];
+    }
+    if (worst < 0) continue;
+    keep[worst] = 1;
+    stack.push([first, worst], [worst, last]);
+  }
+  return points.filter((_, index) => keep[index >> 1]);
+}
+
+/** The same layer with fewer points, for keeping in storage; the length and bounds are those of the original */
+export function simplifyLayer(layer: FirstLayer, tolerance = SIMPLIFY_TOLERANCE_MM): FirstLayer {
+  return { ...layer, paths: layer.paths.map((path) => ({ ...path, points: simplifyPoints(path.points, tolerance) })) };
+}
+
+/**
+ * The bed as the slicer has it, from the settings OrcaSlicer, PrusaSlicer and others write as comments, such as
+ * `; printable_area = 0x0,232x0,232x228,0x228`. Returns the shape's bounding rectangle, or null when there is none.
+ */
+export function slicerBed(text: string): Rect | null {
+  const match = /^;\s*(?:printable_area|bed_shape)\s*=\s*(.+)$/m.exec(text);
+  if (!match) return null;
+  const corners = [...match[1].matchAll(/(-?\d+(?:\.\d+)?)\s*x\s*(-?\d+(?:\.\d+)?)/g)].map((m) => [
+    Number(m[1]),
+    Number(m[2]),
+  ]);
+  if (corners.length < 3) return null;
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  const rect = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  return rect.maxX > rect.minX && rect.maxY > rect.minY ? rect : null;
+}
+
+// Slicers write their settings at the end of the file, and some repeat a few in the header
+const SETTINGS_TAIL_BYTES = 1 << 20;
+const SETTINGS_HEAD_BYTES = 1 << 16;
+
+/** Looks for the slicer's bed in the file's settings block at the end, then in its header */
+export async function readSlicerBed(file: Blob): Promise<Rect | null> {
+  const tail = await file.slice(Math.max(0, file.size - SETTINGS_TAIL_BYTES)).text();
+  return slicerBed(tail) ?? slicerBed(await file.slice(0, SETTINGS_HEAD_BYTES).text());
+}

@@ -80,10 +80,13 @@ export function uniqueName(base: string, taken: string[]): string {
   return `${base} ${n}`;
 }
 
-/** Falls back to other loaded files rather than freezing a bed guessed from the mesh bounds */
+/**
+ * Keeps the travel limits, so the bed set in the app for that printer applies to the copy too. Falls back to other
+ * loaded files rather than freezing travel limits guessed from the mesh bounds.
+ */
 export function machineFrom(resolved: ResolvedMachine): MachineInfo {
   return {
-    bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed,
+    travel: resolved.travelSource === 'mesh bounds' ? null : resolved.travel,
     probe: resolved.probe,
     home: resolved.home,
     zeroReference: resolved.zeroReference,
@@ -395,7 +398,7 @@ function withTracking(mesh: StoredMesh): EditableMesh {
     measured.row + measured.yCount <= profile.yCount;
   return {
     ...mesh,
-    machine: mesh.machine ?? { bed: null, probe: null },
+    machine: mesh.machine ?? { travel: null, probe: null },
     measured: regionFits ? measured : fullRegion(profile),
     baseline: baselineFits ? baseline : copyGrid(profile.points),
     // Meshes saved before extensions could be chosen were filled flat

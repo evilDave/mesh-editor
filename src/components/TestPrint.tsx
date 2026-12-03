@@ -1,11 +1,6 @@
 import { useRef } from 'react';
-import type { FirstLayer } from '../lib/gcode';
 import type { Rect } from '../lib/klipperConfig';
-
-export interface LoadedPrint {
-  name: string;
-  layer: FirstLayer;
-}
+import type { LoadedPrint } from '../printStore';
 
 interface Props {
   print: LoadedPrint | null;
@@ -15,6 +10,15 @@ interface Props {
   meshArea: Rect | null;
   /** Share of the print's path length outside meshArea, from 0 to 1 */
   outside: number | null;
+  /** The slicer's bed, when it differs from the bed in use and the user hasn't turned it down */
+  bedOffer: Rect | null;
+  bedInUse: Rect | null;
+  /** Whether the bed in use is the travel limits, rather than one set in the app */
+  bedIsTravel: boolean;
+  onUseSlicerBed: () => void;
+  onDeclineSlicerBed: () => void;
+  /** Set when the print could not be kept in browser storage, so it will be gone after a reload */
+  notKept: boolean;
   onLoad: (file: File) => void;
   onRemove: () => void;
 }
@@ -24,7 +28,22 @@ const range = (min: number, max: number) => `${min.toFixed(0)}–${max.toFixed(0
 // Any amount that shows as at least 1% is worth pointing out
 const OUTSIDE_NOTICE = 0.005;
 
-export function TestPrint({ print, loading, meshArea, outside, onLoad, onRemove }: Props) {
+const rectText = (r: Rect) => `X ${range(r.minX, r.maxX)}, Y ${range(r.minY, r.maxY)}`;
+
+export function TestPrint({
+  print,
+  loading,
+  meshArea,
+  outside,
+  bedOffer,
+  bedInUse,
+  bedIsTravel,
+  onUseSlicerBed,
+  onDeclineSlicerBed,
+  notKept,
+  onLoad,
+  onRemove,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -77,6 +96,28 @@ export function TestPrint({ print, loading, meshArea, outside, onLoad, onRemove 
               {outside >= 1 - OUTSIDE_NOTICE ? 'All' : `${Math.round(outside * 100)}%`} of it lies outside this mesh (X{' '}
               {range(meshArea.minX, meshArea.maxX)}, Y {range(meshArea.minY, meshArea.maxY)}), where Klipper uses the
               height at the mesh&apos;s nearest edge.
+            </p>
+          )}
+          {bedOffer && bedInUse && (
+            <div className="bed-offer">
+              <p className="hint">
+                The slicer&apos;s bed is {rectText(bedOffer)}, but the bed shown here is {rectText(bedInUse)}
+                {bedIsTravel ? ', which is only how far the toolhead travels' : ''}. Use the slicer&apos;s bed for this
+                printer?
+              </p>
+              <div className="bed-editor">
+                <button type="button" onClick={onUseSlicerBed}>
+                  Use slicer&apos;s bed
+                </button>
+                <button type="button" onClick={onDeclineSlicerBed}>
+                  Keep current
+                </button>
+              </div>
+            </div>
+          )}
+          {notKept && (
+            <p className="warning">
+              This print couldn&apos;t be kept in browser storage, so it will be gone after a reload.
             </p>
           )}
         </>

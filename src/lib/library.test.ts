@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLoadedFile, listMeshes, resolveMachine, zeroReferenceHeight } from './library';
+import { createLoadedFile, listMeshes, resolveMachine, withSetBed, zeroReferenceHeight } from './library';
 
 const MESH = [
   '#*# <---------------------- SAVE_CONFIG ---------------------->',
@@ -58,5 +58,24 @@ describe('zeroReferenceHeight', () => {
     expect(zeroReferenceHeight(profile, { x: 110.005, y: 120 })).toBeCloseTo(0.4, 6);
     expect(zeroReferenceHeight(profile, { x: 5, y: 70 })).toBeNull();
     expect(zeroReferenceHeight(profile, { x: 60, y: 121 })).toBeNull();
+  });
+});
+
+describe('resolveMachine travel and bed', () => {
+  const steppers = '[stepper_x]\nposition_max: 248\n[stepper_y]\nposition_max: 228\n';
+
+  it('takes the bed to be the travel limits until one is set in the app', () => {
+    const [entry] = listMeshes([file('printer.cfg', `${steppers}${MESH}`)]);
+    const machine = resolveMachine(entry, [entry.file]);
+    expect(machine.travel).toEqual({ minX: 0, maxX: 248, minY: 0, maxY: 228 });
+    expect(machine.bed).toEqual(machine.travel);
+    expect(machine.bedSource).toBe('own file');
+
+    const bed = { minX: 0, maxX: 232, minY: 0, maxY: 228 };
+    const set = withSetBed(machine, bed);
+    expect(set.bed).toEqual(bed);
+    expect(set.bedSource).toBe('set in app');
+    expect(set.travel).toEqual(machine.travel);
+    expect(withSetBed(machine, undefined)).toBe(machine);
   });
 });
