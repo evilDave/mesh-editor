@@ -8,6 +8,10 @@ without a fix are in [discarded-issues.md](discarded-issues.md).
 Fixed in <commit>. One line on what was done.
 -->
 
+### ME-17 Use the browser's locale for timestamps
+
+Fixed in 894e4d9. `formatTimestamp` passes `undefined` instead of `'en-AU'`, so dates follow the browser's locale.
+
 ### ME-28 Ghost surfaces z-fight with the surface they nearly match
 
 Fixed in f247d2e. Ghost surfaces get a negative polygon offset, not the positive one the issue suggested, so they keep their
