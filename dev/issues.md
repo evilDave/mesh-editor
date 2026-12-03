@@ -7,7 +7,7 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-03** Add ESLint (with react-hooks) and Prettier
+- [ ] **ME-21** Fix the lint findings
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
 - [ ] **ME-06** Follow `[include ...]` in config files
@@ -26,19 +26,29 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 
-Why this order: lint and formatting go in before the larger changes so
-those diffs stay readable. Interpolation tests come before the Klipper accuracy work, so any change there is checked
+Why this order: the lint findings are fixed before the larger changes, so lint stays clean and later diffs only
+show their own problems. Interpolation tests come before the Klipper accuracy work, so any change there is checked
 against Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx
 waits until the features that touch it are in. The README goes last so it describes the finished state.
 
 ## Details
 
-### ME-03 Add ESLint (with react-hooks) and Prettier
+### ME-21 Fix the lint findings
 
-There is no lint or formatting setup, and formatting is inconsistent in places (`() => { }`). The hand-managed
-"latest" refs (`latest`, `stepEditRef`, `rolesRef`) are what `react-hooks/exhaustive-deps` exists to check.
+The ESLint setup from ME-03 reports 6 errors and 13 warnings (`npm run lint`). Some point at real React problems:
 
-**Fix:** add the configs and `lint`/`format` scripts, and apply the formatting in one commit with no other changes.
+- `react-hooks/set-state-in-effect`: state is set synchronously inside an effect in
+  [DataTable.tsx](../src/components/DataTable.tsx) and [Heatmap2D.tsx](../src/components/Heatmap2D.tsx).
+- `react-hooks/use-memo`: `useDisposable` in [MeshScene.tsx](../src/components/MeshScene.tsx) passes a dependency
+  list that is not an array literal (related to ME-15).
+- `react-hooks/immutability`: MeshScene.tsx writes to three.js uniforms on a value returned from a hook.
+- `setTimeout` is not cleared in effect cleanups in Heatmap2D.tsx and MeshScene.tsx, and the `/api/files` `fetch`
+  in [App.tsx](../src/App.tsx) has no `AbortController`.
+- Smaller ones: an unused `_removed` in App.tsx, a conditional `expect` in `brush.test.ts`, refs not named `...Ref`
+  (mostly in [useAirbrush.ts](../src/useAirbrush.ts)), and a `useState` setter name.
+
+**Fix:** make `npm run lint` pass with no errors or warnings. Fix the code rather than switching rules off; where a
+rule is wrong for this code, disable it on that line with a comment saying why. Behaviour must not change.
 
 ### ME-04 Test interpolation against Klipper's own output
 
