@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-12** Split App.tsx into hooks and components
 - [ ] **ME-13** Simplify the 2D overlay conditions
 - [ ] **ME-14** Only build the grids the current view needs
 - [ ] **ME-15** Make `useDisposable` safe when effects re-run
@@ -22,11 +21,10 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
-describes the finished state. The interpolation tests (ME-04) were moved to the end because they need Klipper's
-`bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters
-once configs are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the
-edited mesh written in (ME-08) was moved to the end for now.
+Why this order: the README goes near the end so it describes the finished state. The interpolation tests (ME-04) were
+moved to the end because they need Klipper's `bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06)
+was moved to the end because it only matters once configs are loaded straight from a Klipper instance, which the app
+doesn't do yet. Downloading printer.cfg with the edited mesh written in (ME-08) was moved to the end for now.
 
 ## Details
 
@@ -56,15 +54,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-12 Split App.tsx into hooks and components
-
-App.tsx is about 920 lines and holds file loading, comparison and averaging, editable meshes, undo, tilt and extend
-handling, and the layout.
-
-**Fix:** pull out `useEditableMeshes()` (state, persistence, undo, brush dabs, and the tilt, extend and clear
-handlers) and `useComparison()` (roles, multi, averaging, and the grids and stats derived from them). Make the
-hover readout and the compare keys into their own components. Behaviour must not change.
 
 ### ME-13 Simplify the 2D overlay conditions
 
@@ -103,8 +92,8 @@ stroke, and commit to state less often or when the stroke ends. Measure before a
 
 ### ME-18 Undo shortcut fires inside selects and editable text
 
-The Ctrl/Cmd+Z handler in App.tsx skips text and number inputs but not `<select>`, other text-like inputs or
-`contenteditable` elements.
+The Ctrl/Cmd+Z handler in [src/hooks/useUndoShortcut.ts](../src/hooks/useUndoShortcut.ts) skips text and number
+inputs but not `<select>`, other text-like inputs or `contenteditable` elements.
 
 **Fix:** skip any editable target.
 

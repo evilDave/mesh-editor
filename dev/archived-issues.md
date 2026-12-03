@@ -7,6 +7,13 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-12 Split App.tsx into hooks and components
+
+Fixed in a801bd0. Each concern has its own hook in `src/hooks` (files, selection, comparison, editable meshes, machine
+and bed settings, test print, undo shortcut), and the edit steps, toolbar, compare keys and hover readout are their own
+components. Editable-mesh actions take the bed as an argument and return new meshes' keys, which breaks the dependency
+loop with the selection and machine.
+
 ### ME-11 Record undo steps through one helper
 
 Fixed in 451bf5e. A `pushUndo(target)` helper in App.tsx replaces the five copies of the `setHistories` call. The reducer
