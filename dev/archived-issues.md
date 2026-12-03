@@ -8,6 +8,11 @@ without a fix are in [discarded-issues.md](discarded-issues.md).
 Fixed in <commit>. One line on what was done.
 -->
 
+### ME-20 Write a README
+
+Fixed in d878e6f. Added README.md for printer owners, covering running the CLI, viewing, comparing and editing meshes,
+where edits are stored and getting a mesh back onto the printer, with a short development section. No screenshots.
+
 ### ME-17 Use the browser's locale for timestamps
 
 Fixed in 894e4d9. `formatTimestamp` passes `undefined` instead of `'en-AU'`, so dates follow the browser's locale.

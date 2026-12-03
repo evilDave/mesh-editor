@@ -9,17 +9,16 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-20** Write a README
 - [ ] **ME-26** Replace browser alerts and confirms with a reusable dialog
 - [ ] **ME-27** Zoom towards the mouse cursor with the scroll wheel
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: the README goes near the end so it describes the finished state. The interpolation tests (ME-04) were
-moved to the end because they need Klipper's `bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06)
-was moved to the end because it only matters once configs are loaded straight from a Klipper instance, which the app
-doesn't do yet. Downloading printer.cfg with the edited mesh written in (ME-08) was moved to the end for now.
+Why this order: the interpolation tests (ME-04) were moved to the end because they need Klipper's `bed_mesh.py`,
+which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters once configs
+are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the edited mesh
+written in (ME-08) was moved to the end for now.
 
 ## Details
 
@@ -49,11 +48,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-20 Write a README
-
-Cover CLI usage, the dev workflow (`npm run dev`, `MESH_EDITOR_CFG`), the editing steps (tilt, extend, modify),
-where edits are stored, and how to get a mesh back onto the printer.
 
 ### ME-26 Replace browser alerts and confirms with a reusable dialog
 
