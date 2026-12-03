@@ -1,10 +1,11 @@
 # Archived mesh editor issues
 
-Issues from [issues.md](issues.md) that have been fixed or closed, newest first, with the commit that closed each.
+Issues from [issues.md](issues.md) that have been fixed, newest first, with the commit that fixed each. Issues closed
+without a fix are in [discarded-issues.md](discarded-issues.md).
 
 <!-- Format:
 ### ME-XX Title
-Fixed in <commit>. One line on what was done, or why it was closed without a fix.
+Fixed in <commit>. One line on what was done.
 -->
 
 ### ME-28 Ghost surfaces z-fight with the surface they nearly match

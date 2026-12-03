@@ -7,7 +7,8 @@ Run every command below from this directory.
 ## "Work on the next mesh-editor issue"
 
 Issues live in [dev/issues.md](dev/issues.md). The **Order** list is the plan; the next issue is the first one in
-it. Closed issues are in [dev/archived-issues.md](dev/archived-issues.md), newest first.
+it. Fixed issues are in [dev/archived-issues.md](dev/archived-issues.md) and issues closed without a fix are in
+[dev/discarded-issues.md](dev/discarded-issues.md), both newest first.
 
 1. Read the issue's entry under **Details**, then the code it names. Check that the problem still exists, since
    earlier fixes sometimes change or solve it.
@@ -15,7 +16,9 @@ it. Closed issues are in [dev/archived-issues.md](dev/archived-issues.md), newes
    it is, and anything the user needs to decide. Mention it if the issue has changed or is already solved.
 3. **Stop and wait.** Do not change code until the user chooses one of these:
    - **Fix:** fix it and run the checks below, then stop for review (step 4).
-   - **Discard:** archive it as "Closed without a fix", with the reason, and commit that. No review needed.
+   - **Discard:** move it to the top of discarded-issues.md, using the format in its comment: the reason, the
+     original details, and anything found while looking into it. Remove it from issues.md as when archiving, and
+     commit that. No review needed.
    - **Later:** move it to the end of the Order list, update "Why this order" if it mentions it, and commit that.
      No review needed.
 4. **Stop for review (Fix only). Never commit a fix without the user's go-ahead.** When the work looks done, leave
@@ -38,7 +41,7 @@ it. Closed issues are in [dev/archived-issues.md](dev/archived-issues.md), newes
   - Remove the issue from the Order list and from Details in issues.md.
   - Fix any sentence in "Why this order" that mentions it.
 - If you find a different bug while working, don't fix it as part of the current issue. Tell the user and offer to
-  add it as a new issue. New IDs are the highest ID in either file plus one, and IDs are never reused.
+  add it as a new issue. New IDs are the highest ID in any of the three files plus one, and IDs are never reused.
 - Refactors must not change behaviour. When a lint rule is wrong for some code, disable it on that line with a
   comment saying why, rather than turning it off in the config.
 

@@ -1,14 +1,14 @@
 # Mesh editor issues
 
 Open issues, listed in the order we plan to work on them. Each one is fixed and committed on its own, then moved to
-[archived-issues.md](archived-issues.md) with its commit hash. How to pick up, describe and close an issue is in
+[archived-issues.md](archived-issues.md) with its commit hash. Issues closed without a fix go to
+[discarded-issues.md](discarded-issues.md). How to pick up, describe and close an issue is in
 [../CLAUDE.md](../CLAUDE.md).
 
 IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-16** Keep brush strokes cheap on large meshes
 - [ ] **ME-17** Use the browser's locale for timestamps
 - [ ] **ME-18** Undo shortcut fires inside selects and editable text
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
@@ -52,14 +52,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-16 Keep brush strokes cheap on large meshes
-
-Every frame of a stroke updates React state. That re-renders App, builds new surface and grid-line geometries,
-and recomputes stats and interpolation. This is fine at current mesh sizes.
-
-**Fix (only if strokes feel slow on large expanded meshes):** update the vertex attributes in place during a
-stroke, and commit to state less often or when the stroke ends. Measure before and after.
 
 ### ME-17 Use the browser's locale for timestamps
 
