@@ -53,6 +53,31 @@ describe('parseKlipperConfig', () => {
     expect(homeProbePoint({ home: config.machine.home ?? null, probe: null })).toBeNull();
   });
 
+  it.each([
+    'probe',
+    'bltouch',
+    'smart_effector',
+    'dockable_probe',
+    'load_cell_probe',
+    'beacon',
+    'cartographer',
+    'scanner',
+    'idm',
+    'probe_eddy_current',
+    'probe_eddy_current btt_eddy',
+    'probe_eddy_ng',
+    'probe_eddy_ng btt_eddy',
+  ])('reads the probe offsets from [%s]', (section) => {
+    const parsed = parseKlipperConfig(
+      `[stepper_x]\nposition_max: 235\n[stepper_y]\nposition_max: 235\n[${section}]\nx_offset: -20.5\ny_offset: 12\nz_offset: 1.5\n`,
+    );
+    expect(parsed.machine.probe).toEqual({ section, xOffset: -20.5, yOffset: 12, zOffset: 1.5 });
+  });
+
+  it.each(['probe_eddy_current_tool', 'probe_extra', 'my_probe'])('does not treat [%s] as a probe', (section) => {
+    expect(parseKlipperConfig(`[${section}]\nx_offset: 5\ny_offset: 5\n`).machine.probe).toBeNull();
+  });
+
   it('reports malformed meshes as warnings', () => {
     const broken = parseKlipperConfig(
       '#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# [bed_mesh bad]\n#*# points =\n#*# \t1, 2\n#*# x_count = 3\n#*# y_count = 1\n#*# min_x = 0\n#*# max_x = 1\n#*# min_y = 0\n#*# max_y = 1\n',

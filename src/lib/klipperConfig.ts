@@ -51,7 +51,24 @@ export interface ParsedConfig {
   warnings: string[];
 }
 
-const PROBE_SECTIONS = ['probe', 'bltouch', 'smart_effector', 'beacon', 'cartographer', 'scanner'];
+// Sections that take probe x_offset/y_offset: Klipper's own, then Beacon, Cartographer (scanner is its old name) and IDM
+const PROBE_SECTIONS = [
+  'probe',
+  'bltouch',
+  'smart_effector',
+  'dockable_probe',
+  'load_cell_probe',
+  'beacon',
+  'cartographer',
+  'scanner',
+  'idm',
+];
+// Named probe sections, such as [probe_eddy_current btt_eddy]; probe_eddy_ng is the eddy-ng plugin
+const NAMED_PROBE_SECTIONS = ['probe_eddy_current', 'probe_eddy_ng'];
+
+function isProbeSection(name: string): boolean {
+  return PROBE_SECTIONS.includes(name) || NAMED_PROBE_SECTIONS.includes(name.split(' ')[0]);
+}
 
 function isSaveConfigMarker(line: string): boolean {
   return line.startsWith('#*# <') && line.includes('SAVE_CONFIG');
@@ -188,9 +205,7 @@ function extractBed(sections: SectionMap): Rect | null {
 }
 
 function extractProbe(sections: SectionMap): ProbeInfo | null {
-  const section = Object.keys(sections).find(
-    (name) => PROBE_SECTIONS.includes(name) || name.startsWith('probe_eddy_current'),
-  );
+  const section = Object.keys(sections).find(isProbeSection);
   if (!section) return null;
   const options = sections[section];
   return {
