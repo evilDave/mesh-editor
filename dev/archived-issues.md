@@ -8,6 +8,13 @@ without a fix are in [discarded-issues.md](discarded-issues.md).
 Fixed in <commit>. One line on what was done.
 -->
 
+### ME-29 Zoom and pan the 2D view
+
+Fixed in 8e2bcc5. The wheel zooms about the cursor up to 20×, the middle button always pans and the left and right
+buttons pan when no tool uses them, and a home button in the 3D one's place returns to the fitted view. The view math
+is in `lib/view2d.ts` with tests. Axis labels stay on the panel edges with finer steps when zoomed. The view is kept
+when switching meshes and reset when switching to 3D.
+
 ### ME-27 Zoom towards the mouse cursor with the scroll wheel
 
 Fixed in b3df658. Turned on `zoomToCursor` on the 3D `OrbitControls`, so the wheel and middle-button zoom keep the point
