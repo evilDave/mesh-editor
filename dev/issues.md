@@ -7,7 +7,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-01** CLI server crashes on a malformed URL
 - [ ] **ME-02** `--port` is not validated
 - [ ] **ME-03** Add ESLint (with react-hooks) and Prettier
 - [ ] **ME-04** Test interpolation against Klipper's own output
@@ -28,20 +27,12 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 
-Why this order: the two server bugs are one-line fixes. Lint and formatting go in before the larger changes so
+Why this order: the `--port` check is a one-line fix. Lint and formatting go in before the larger changes so
 those diffs stay readable. Interpolation tests come before the Klipper accuracy work, so any change there is checked
 against Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx
 waits until the features that touch it are in. The README goes last so it describes the finished state.
 
 ## Details
-
-### ME-01 CLI server crashes on a malformed URL
-
-`serveStatic` in [bin/mesh-editor.js](../bin/mesh-editor.js) calls `decodeURIComponent` inside an async function,
-and the caller never catches the rejection. A request such as `GET /%` throws a `URIError`, and Node ends the
-process on the unhandled rejection.
-
-**Fix:** catch the decode error and answer 400, and add `.catch()` where `serveStatic(...)` is called.
 
 ### ME-02 `--port` is not validated
 
