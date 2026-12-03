@@ -8,6 +8,7 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
+- [ ] **ME-28** Ghost surfaces z-fight with the surface they nearly match
 - [ ] **ME-15** Make `useDisposable` safe when effects re-run
 - [ ] **ME-16** Keep brush strokes cheap on large meshes
 - [ ] **ME-17** Use the browser's locale for timestamps
@@ -117,3 +118,16 @@ the view scales around it. In 3D, try `zoomToCursor` on the `OrbitControls` in
 [src/components/MeshScene.tsx](../src/components/MeshScene.tsx) first, and check that it works with damping, the
 view cube's camera moves and the reset view. Whether the 2D view should get wheel zoom too is for the user to decide
 when picking this up.
+
+### ME-28 Ghost surfaces z-fight with the surface they nearly match
+
+In edit mode the original mesh is drawn as a translucent ghost over the mesh being edited (`originalGhost` in
+[src/App.tsx](../src/App.tsx), drawn by the tinted branch of `Surface` in
+[src/components/MeshScene.tsx](../src/components/MeshScene.tsx)). Where the two surfaces differ only slightly, such as
+the fringe of a brush stroke or a mesh with a small tilt, the ghost passes or fails the depth test pixel by pixel. That
+shows as jagged pale patches that flash while the camera moves or settles. The ghost's grid lines sit at the same lift
+as the surface's. The A/B comparison ghosts use the same branch, so they may z-fight where A and B nearly match.
+
+**Fix:** give the tinted surface's material a polygon offset (`polygonOffset` with positive factor and units) so it
+sits just behind a coincident surface and only shows where it is really above it. Check the grid lines too, and that
+the ghosts still read correctly in the A/B comparison and the tilt view.
