@@ -158,11 +158,35 @@ function SceneHtml(props: React.ComponentProps<typeof Html>) {
   return <Html {...props} portal={(layer ?? undefined) as React.ComponentProps<typeof Html>['portal']} />;
 }
 
+/**
+ * Builds a three.js object during render and disposes it once it is replaced or the component unmounts. R3F only
+ * disposes objects it created from JSX, not ones passed in as props, so these are ours to dispose.
+ *
+ * Disposing in an effect cleanup is not enough on its own: React may run an effect's cleanup and then the same effect
+ * again with the same value, as StrictMode does in development (https://react.dev/reference/react/StrictMode), and
+ * the object would then be rendered after it was disposed (https://github.com/facebook/react/issues/34259). React's
+ * rule is that setup, cleanup, setup must behave like a single setup
+ * (https://react.dev/learn/synchronizing-with-effects#how-to-handle-the-effect-firing-twice-in-development), so when
+ * the effect runs again for an object that was disposed, it builds a new one. R3F may draw one frame with the
+ * disposed object before the new one replaces it, which three.js handles by uploading it again.
+ */
 function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps: unknown[]): T {
+  const [generation, setGeneration] = useState(0);
+  const disposedRef = useRef<T | null>(null);
   // The dependency list comes from the caller, where exhaustive-deps checks it (see additionalHooks in eslint.config.js)
   // eslint-disable-next-line react-hooks/use-memo, react-hooks/exhaustive-deps
-  const value = useMemo(factory, deps);
-  useEffect(() => () => value.dispose(), [value]);
+  const value = useMemo(factory, [...deps, generation]);
+  useEffect(() => {
+    if (disposedRef.current === value) {
+      // Only reached when React re-runs the effect for an object it has disposed, so this can't loop
+      setGeneration((g) => g + 1);
+      return;
+    }
+    return () => {
+      value.dispose();
+      disposedRef.current = value;
+    };
+  }, [value]);
   return value;
 }
 
