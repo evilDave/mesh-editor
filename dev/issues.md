@@ -7,7 +7,7 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-21** Fix the lint findings
+- [ ] **ME-22** Error when the 3D scene is removed
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
 - [ ] **ME-06** Follow `[include ...]` in config files
@@ -26,29 +26,25 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 
-Why this order: the lint findings are fixed before the larger changes, so lint stays clean and later diffs only
-show their own problems. Interpolation tests come before the Klipper accuracy work, so any change there is checked
-against Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx
-waits until the features that touch it are in. The README goes last so it describes the finished state.
+Why this order: the error when the 3D scene is removed is a visible bug, so it comes first. Interpolation tests come
+before the Klipper accuracy work, so any change there is checked against Klipper. Exporting printer.cfg (ME-08)
+removes the riskiest manual step for users. Restructuring App.tsx waits until the features that touch it are in. The
+README goes last so it describes the finished state.
 
 ## Details
 
-### ME-21 Fix the lint findings
+### ME-22 Error when the 3D scene is removed
 
-The ESLint setup from ME-03 reports 6 errors and 13 warnings (`npm run lint`). Some point at real React problems:
+Whenever the 3D canvas unmounts, the page throws `NotFoundError: Failed to execute 'removeChild' on 'Node'`. That
+happens when the shown mesh is deleted or its file removed (nothing is selected, so the stage is replaced by the
+empty message) and when switching from 3D to 2D. In development React first logs "Attempted to synchronously
+unmount a root while React was already rendering" once for each drei `<Html>` label in the scene (axis ticks, role
+tags, tilt label), because each label is its own React root that drei unmounts while the canvas is being removed.
+The app keeps working afterwards. `@react-three/fiber` 9.8.2 and drei 10.7.9 are the latest stable releases.
 
-- `react-hooks/set-state-in-effect`: state is set synchronously inside an effect in
-  [DataTable.tsx](../src/components/DataTable.tsx) and [Heatmap2D.tsx](../src/components/Heatmap2D.tsx).
-- `react-hooks/use-memo`: `useDisposable` in [MeshScene.tsx](../src/components/MeshScene.tsx) passes a dependency
-  list that is not an array literal (related to ME-15).
-- `react-hooks/immutability`: MeshScene.tsx writes to three.js uniforms on a value returned from a hook.
-- `setTimeout` is not cleared in effect cleanups in Heatmap2D.tsx and MeshScene.tsx, and the `/api/files` `fetch`
-  in [App.tsx](../src/App.tsx) has no `AbortController`.
-- Smaller ones: an unused `_removed` in App.tsx, a conditional `expect` in `brush.test.ts`, refs not named `...Ref`
-  (mostly in [useAirbrush.ts](../src/useAirbrush.ts)), and a `useState` setter name.
-
-**Fix:** make `npm run lint` pass with no errors or warnings. Fix the code rather than switching rules off; where a
-rule is wrong for this code, disable it on that line with a comment saying why. Behaviour must not change.
+**Fix:** keep the canvas mounted, and hide it or cover it with the empty-state message, instead of unmounting it.
+If that does not work, unmount the `<Html>` labels before the canvas. Check that deleting, removing files and
+switching views no longer log errors.
 
 ### ME-04 Test interpolation against Klipper's own output
 

@@ -7,6 +7,11 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-21 Fix the lint findings
+
+Fixed in c6737c9. `npm run lint` is clean. The 3D brush spot could reappear after the brush was switched off; that
+is fixed too. useDisposable and the three.js uniform updates are exempted with comments saying why.
+
 ### ME-03 Add ESLint (with react-hooks) and Prettier
 
 Fixed in 5691198 (setup) and fa42701 (formatting). ESLint 10 with typescript-eslint, @eslint-react, react-hooks and
