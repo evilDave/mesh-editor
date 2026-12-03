@@ -17,7 +17,11 @@ import type { AverageMesh, Ghost, MultiGhost } from '../components/MeshScene';
 
 function useMeshGrids(entry: MeshEntry | null, mode: ViewOptions['surface']) {
   const probed = useMemo(() => (entry ? probedGrid(entry.profile) : null), [entry]);
-  const interpolated = useMemo(() => (entry ? interpolatedGrid(entry.profile) : null), [entry]);
+  // Interpolating is the costly part, so it is skipped when the view shows the probed grid as the surface
+  const interpolated = useMemo(
+    () => (entry && mode === 'mesh' ? interpolatedGrid(entry.profile) : null),
+    [entry, mode],
+  );
   return { probed, surface: mode === 'mesh' ? interpolated : probed };
 }
 
@@ -64,13 +68,14 @@ export function useComparison(
   const latestEntry = multiEntries[multiEntries.length - 1] ?? null;
   const gridsLatest = useMeshGrids(latestEntry, surfaceMode);
   const multiGrids = useMemo(
-    () => multiEntries.map((m) => ({ probed: probedGrid(m.profile), interpolated: interpolatedGrid(m.profile) })),
-    [multiEntries],
+    () =>
+      multiEntries.map((m) => {
+        const probed = probedGrid(m.profile);
+        return { probed, surface: surfaceMode === 'mesh' ? interpolatedGrid(m.profile) : probed };
+      }),
+    [multiEntries, surfaceMode],
   );
-  const multiSurfaces = useMemo(
-    () => multiGrids.map((g) => (surfaceMode === 'mesh' ? g.interpolated : g.probed)),
-    [multiGrids, surfaceMode],
-  );
+  const multiSurfaces = useMemo(() => multiGrids.map((g) => g.surface), [multiGrids]);
   const averaged = useMemo(() => {
     if (!multiGrids.length) return null;
     const avgProbed = averageMeshes(multiGrids.map((g) => g.probed));
