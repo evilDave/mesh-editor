@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-25 Drop compatibility with old stored data
+
+Fixed in cb43d44. `MachineInfo.home` and `zeroReference` are required, and editable meshes without current tracking or
+machine data are skipped instead of repaired. The old shared easing distance is no longer carried over. Checks against
+broken or hand-edited files stay.
+
 ### ME-24 Know the bed's real size, separate from the travel limits
 
 Fixed in 68bf8f2. The machine has travel (the stepper limits, used for the probe reachable area) and a bed, which the
