@@ -447,17 +447,14 @@ export function Heatmap2D({
 
   // Tracked on the window so a held stroke keeps following the pointer off the mesh and outside the canvas
   const hasBrush = Boolean(brush);
-  const latest = useRef({ toBed, surface, brush, tilt });
+  const latestRef = useRef({ toBed, surface, brush, tilt });
   useEffect(() => {
-    latest.current = { toBed, surface, brush, tilt };
+    latestRef.current = { toBed, surface, brush, tilt };
   });
   useEffect(() => {
-    if (!hasBrush) {
-      setBrushPoint(null);
-      return;
-    }
+    if (!hasBrush) return;
     const update = (event: PointerEvent) => {
-      const { toBed: locate, surface: area, brush: current } = latest.current;
+      const { toBed: locate, surface: area, brush: current } = latestRef.current;
       if (!current || !canvasRef.current) return;
       const over = event.target === canvasRef.current;
       const active = current.airbrush.active();
@@ -467,13 +464,19 @@ export function Heatmap2D({
       setBrushPoint(point && (reaches || active) ? point : null);
     };
     // The airbrush ends the stroke in its own pointerup handler, so re-check once that has run
-    const release = (event: PointerEvent) => setTimeout(() => update(event), 0);
+    let recheck: ReturnType<typeof setTimeout> | undefined;
+    const release = (event: PointerEvent) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(() => update(event), 0);
+    };
     window.addEventListener('pointermove', update);
     window.addEventListener('pointerup', release);
     return () => {
       window.removeEventListener('pointermove', update);
       window.removeEventListener('pointerup', release);
-      latest.current.brush?.airbrush.hover(null);
+      clearTimeout(recheck);
+      latestRef.current.brush?.airbrush.hover(null);
+      setBrushPoint(null);
     };
   }, [hasBrush]);
 
@@ -503,7 +506,7 @@ export function Heatmap2D({
     setTiltDragging(true);
 
     const move = (moved: PointerEvent) => {
-      const { tilt: current, toBed: locate } = latest.current;
+      const { tilt: current, toBed: locate } = latestRef.current;
       if (!current) return;
       if (target === 'handle') {
         rise += (lastY - moved.clientY) * TILT_RISE_PER_PX * (moved.shiftKey ? TILT_FINE_FACTOR : 1);

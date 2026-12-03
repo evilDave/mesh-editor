@@ -31,6 +31,8 @@ export default defineConfig([
       '@eslint-react/static-components': 'off',
       '@eslint-react/unsupported-syntax': 'off',
       '@eslint-react/use-memo': 'off',
+      // useDisposable takes a dependency list like useMemo, so check its callers' lists too
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useDisposable$' }],
     },
   },
 

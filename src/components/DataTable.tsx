@@ -10,7 +10,9 @@ interface Props {
 
 export function DataTable({ profile, expansionNote = null, onClose }: Props) {
   const text = useMemo(() => formatMeshProfile(profile), [profile]);
-  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
+  // Remembers which text the result was for, so it disappears once the text changes
+  const [copyResult, setCopyResult] = useState<{ text: string; copied: boolean } | null>(null);
+  const copied = copyResult?.text === text ? copyResult.copied : null;
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -20,12 +22,10 @@ export function DataTable({ profile, expansionNote = null, onClose }: Props) {
     return () => window.removeEventListener('keydown', close);
   }, [onClose]);
 
-  useEffect(() => setCopied(null), [text]);
-
   const copy = () => {
     navigator.clipboard.writeText(`${text}\n`).then(
-      () => setCopied('yes'),
-      () => setCopied('failed'),
+      () => setCopyResult({ text, copied: true }),
+      () => setCopyResult({ text, copied: false }),
     );
   };
 
@@ -40,7 +40,7 @@ export function DataTable({ profile, expansionNote = null, onClose }: Props) {
         <header className="panel-header">
           <h2>[bed_mesh {profile.name}]</h2>
           <div className="button-row">
-            {copied && <span className="note">{copied === 'yes' ? 'Copied' : 'Copy failed'}</span>}
+            {copied !== null && <span className="note">{copied ? 'Copied' : 'Copy failed'}</span>}
             <button type="button" onClick={copy}>
               Copy
             </button>

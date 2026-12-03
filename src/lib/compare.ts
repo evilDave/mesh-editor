@@ -44,7 +44,7 @@ export function toggleRole(roles: RoleKeys, role: CompareRole, key: string): Rol
 const roleKeys = (roles: RoleKeys) => [roles.a, roles.b].filter((k): k is string => Boolean(k));
 
 /** Averaging starts from A then B; returning to A/B keeps the first two averaged meshes */
-export function setAveraging(selection: CompareSelection, averaging: boolean): CompareSelection {
+export function withAveraging(selection: CompareSelection, averaging: boolean): CompareSelection {
   if (averaging === selection.averaging) return selection;
   if (averaging) return { roles: { a: null, b: null }, multi: roleKeys(selection.roles), averaging };
   return { roles: { a: selection.multi[0] ?? null, b: selection.multi[1] ?? null }, multi: [], averaging };

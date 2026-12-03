@@ -27,60 +27,60 @@ export function useAirbrush(
   /** Whether the held stroke is pulling up; null once it is released */
   onDirection?: (pull: boolean | null) => void,
 ): Airbrush {
-  const point = useRef<BrushPoint | null>(null);
-  const frame = useRef(0);
-  const stroking = useRef(false);
-  const stop = useRef<() => void>(() => {});
-  const latest = useRef({ strength, onStrokeStart, onDab, onDirection });
+  const pointRef = useRef<BrushPoint | null>(null);
+  const frameRef = useRef(0);
+  const strokingRef = useRef(false);
+  const stopRef = useRef<() => void>(() => {});
+  const latestRef = useRef({ strength, onStrokeStart, onDab, onDirection });
   useEffect(() => {
-    latest.current = { strength, onStrokeStart, onDab, onDirection };
+    latestRef.current = { strength, onStrokeStart, onDab, onDirection };
   });
-  useEffect(() => () => stop.current(), []);
+  useEffect(() => () => stopRef.current(), []);
 
   return useMemo(
     () => ({
       hover: (next) => {
-        point.current = next;
+        pointRef.current = next;
       },
-      active: () => stroking.current,
+      active: () => strokingRef.current,
       press: (rightButton, modifier) => {
-        stop.current();
-        stroking.current = true;
-        latest.current.onStrokeStart();
+        stopRef.current();
+        strokingRef.current = true;
+        latestRef.current.onStrokeStart();
         let pullUp = rightButton !== modifier;
-        latest.current.onDirection?.(pullUp);
+        latestRef.current.onDirection?.(pullUp);
         const follow = (event: KeyboardEvent | PointerEvent) => {
           const next = rightButton !== (event.ctrlKey || event.metaKey);
           if (next === pullUp) return;
           pullUp = next;
-          latest.current.onDirection?.(next);
+          latestRef.current.onDirection?.(next);
         };
         let last = performance.now();
         const tick = (now: number) => {
           const seconds = Math.min(MAX_FRAME_SECONDS, (now - last) / 1000);
           last = now;
-          const at = point.current;
-          if (at) latest.current.onDab(at.x, at.y, (pullUp ? 1 : -1) * latest.current.strength * seconds);
-          frame.current = requestAnimationFrame(tick);
+          const at = pointRef.current;
+          if (at) latestRef.current.onDab(at.x, at.y, (pullUp ? 1 : -1) * latestRef.current.strength * seconds);
+          frameRef.current = requestAnimationFrame(tick);
         };
-        frame.current = requestAnimationFrame(tick);
+        frameRef.current = requestAnimationFrame(tick);
         const release = () => {
-          stroking.current = false;
-          cancelAnimationFrame(frame.current);
+          strokingRef.current = false;
+          cancelAnimationFrame(frameRef.current);
           window.removeEventListener('pointerup', release);
           window.removeEventListener('blur', release);
           window.removeEventListener('keydown', follow);
           window.removeEventListener('keyup', follow);
           window.removeEventListener('pointermove', follow);
-          stop.current = () => {};
-          latest.current.onDirection?.(null);
+          stopRef.current = () => {};
+          latestRef.current.onDirection?.(null);
         };
         window.addEventListener('pointerup', release);
         window.addEventListener('blur', release);
         window.addEventListener('keydown', follow);
         window.addEventListener('keyup', follow);
         window.addEventListener('pointermove', follow);
-        stop.current = release;
+        stopRef.current = release;
       },
     }),
     [],

@@ -22,8 +22,8 @@ import {
   makeLatest,
   probedAgainst,
   sampleGrid,
-  setAveraging,
   toggleMulti,
+  withAveraging,
   toggleRole,
   type CompareRole,
   type CompareSelection,
@@ -181,7 +181,7 @@ export function App() {
   const [viewResets, setViewResets] = useState(0);
   const [roles, setRoles] = useState<RoleKeys>({ a: null, b: null });
   const [multi, setMulti] = useState<string[]>([]);
-  const [averaging, setAveragingMode] = useState(false);
+  const [averaging, setAveraging] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [editables, setEditables] = useState<EditableMesh[]>(loadEditables);
   const [histories, setHistories] = useState<Record<string, EditHistory<EditSnapshot>>>({});
@@ -253,7 +253,7 @@ export function App() {
   const applySelection = (next: CompareSelection) => {
     setRoles(next.roles);
     setMulti(next.multi);
-    setAveragingMode(next.averaging);
+    setAveraging(next.averaging);
   };
 
   const toggleMultiMesh = (key: string) => {
@@ -263,7 +263,7 @@ export function App() {
   };
 
   const switchAveraging = (on: boolean) =>
-    applySelection(setAveraging({ roles: on ? averageableRoles(roles) : roles, multi, averaging }, on));
+    applySelection(withAveraging({ roles: on ? averageableRoles(roles) : roles, multi, averaging }, on));
 
   const clearSelection = () => {
     applySelection({ roles: NO_ROLES, multi: [], averaging });
@@ -283,17 +283,15 @@ export function App() {
   useStrayDropGuard();
 
   useEffect(() => {
-    let cancelled = false;
-    fetch('/api/files')
+    const controller = new AbortController();
+    fetch('/api/files', { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { files: [] }))
       .then((body: { files?: ServedFile[] }) => {
-        if (cancelled || !body.files?.length) return;
+        if (controller.signal.aborted || !body.files?.length) return;
         addFiles(body.files.map((file) => createLoadedFile(file)));
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [addFiles]);
 
   const removeFiles = (fileIds: string[]) => {
@@ -688,7 +686,11 @@ export function App() {
     const key = editableKey(id);
     const remainingMulti = multi.filter((k) => k !== key);
     setEditables((previous) => previous.filter((mesh) => mesh.id !== id));
-    setHistories(({ [id]: _removed, ...rest }) => rest);
+    setHistories((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
     applySelection({
       roles: { a: roles.a === key ? null : roles.a, b: roles.b === key ? null : roles.b },
       multi: remainingMulti,

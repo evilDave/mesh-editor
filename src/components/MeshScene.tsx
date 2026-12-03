@@ -140,6 +140,8 @@ const FLAT_MARK_RADIUS_MM = 2.5;
 const NO_MOUSE_ACTION = -1 as THREE.MOUSE;
 
 function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps: unknown[]): T {
+  // The dependency list comes from the caller, where exhaustive-deps checks it (see additionalHooks in eslint.config.js)
+  // eslint-disable-next-line react-hooks/use-memo, react-hooks/exhaustive-deps
   const value = useMemo(factory, deps);
   useEffect(() => () => value.dispose(), [value]);
   return value;
@@ -365,9 +367,9 @@ function BrushController({
   onEngagedChange: (engaged: boolean) => void;
 }) {
   const { camera, gl } = useThree();
-  const latest = useRef({ grid, zScale, heightShift, brush, onEngagedChange });
+  const latestRef = useRef({ grid, zScale, heightShift, brush, onEngagedChange });
   useEffect(() => {
-    latest.current = { grid, zScale, heightShift, brush, onEngagedChange };
+    latestRef.current = { grid, zScale, heightShift, brush, onEngagedChange };
   });
 
   useEffect(() => {
@@ -376,13 +378,13 @@ function BrushController({
     let engaged = false;
 
     const locate = (clientX: number, clientY: number): BrushPoint | null => {
-      const { grid: area, zScale: scale, heightShift: shift } = latest.current;
+      const { grid: area, zScale: scale, heightShift: shift } = latestRef.current;
       return locator(clientX, clientY, surfaceRef.current, area, scale, shift);
     };
 
     /** Returns whether the brush reaches the mesh, which is what allows a stroke to start */
     const show = (point: BrushPoint | null, overCanvas: boolean) => {
-      const { grid: area, brush: current } = latest.current;
+      const { grid: area, brush: current } = latestRef.current;
       const reaches = Boolean(point && overCanvas && brushReaches(point.x, point.y, area, current.settings));
       const next = reaches || current.airbrush.active();
       if (point) (spot.uniforms.uCentre.value as THREE.Vector2).set(point.x, point.y);
@@ -390,14 +392,14 @@ function BrushController({
       current.airbrush.hover(point);
       if (next !== engaged) {
         engaged = next;
-        latest.current.onEngagedChange(next);
+        latestRef.current.onEngagedChange(next);
       }
       return reaches;
     };
 
     const track = (event: PointerEvent) => {
       const over = event.target === canvas;
-      show(over || latest.current.brush.airbrush.active() ? locate(event.clientX, event.clientY) : null, over);
+      show(over || latestRef.current.brush.airbrush.active() ? locate(event.clientX, event.clientY) : null, over);
     };
 
     // The orbit controls listen further up the tree, so stopping the press here keeps a stroke from moving the camera
@@ -406,14 +408,18 @@ function BrushController({
       if (!show(locate(event.clientX, event.clientY), true)) return;
       event.stopPropagation();
       event.preventDefault();
-      latest.current.brush.airbrush.press(event.button === 2, event.ctrlKey || event.metaKey);
+      latestRef.current.brush.airbrush.press(event.button === 2, event.ctrlKey || event.metaKey);
     };
 
     // The airbrush ends the stroke in its own pointerup handler, so re-check once that has run
-    const release = (event: PointerEvent) => setTimeout(() => track(event), 0);
+    let recheck: ReturnType<typeof setTimeout> | undefined;
+    const release = (event: PointerEvent) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(() => track(event), 0);
+    };
 
     const leave = () => {
-      if (!latest.current.brush.airbrush.active()) show(null, false);
+      if (!latestRef.current.brush.airbrush.active()) show(null, false);
     };
 
     window.addEventListener('pointermove', track);
@@ -425,9 +431,10 @@ function BrushController({
       window.removeEventListener('pointerup', release);
       canvas.removeEventListener('pointerdown', press);
       canvas.removeEventListener('pointerleave', leave);
+      clearTimeout(recheck);
       spot.uniforms.uVisible.value = 0;
-      latest.current.brush.airbrush.hover(null);
-      latest.current.onEngagedChange(false);
+      latestRef.current.brush.airbrush.hover(null);
+      latestRef.current.onEngagedChange(false);
     };
   }, [camera, gl, spot, surfaceRef]);
 
@@ -570,9 +577,9 @@ function TiltController({
   onCursorChange: (cursor: string | undefined) => void;
 }) {
   const { camera, gl } = useThree();
-  const latest = useRef({ tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange });
+  const latestRef = useRef({ tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange });
   useEffect(() => {
-    latest.current = { tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange };
+    latestRef.current = { tilt, grid, zScale, heightShift, onDraggingChange, onCursorChange };
   });
 
   useEffect(() => {
@@ -589,7 +596,7 @@ function TiltController({
     } | null = null;
 
     const locate = (event: PointerEvent) => {
-      const { grid: area, zScale: scale, heightShift: shift } = latest.current;
+      const { grid: area, zScale: scale, heightShift: shift } = latestRef.current;
       return locator(event.clientX, event.clientY, surfaceRef.current, area, scale, shift);
     };
     const toScreen = (x: number, y: number, z: number, rect: DOMRect): Point => {
@@ -598,7 +605,7 @@ function TiltController({
     };
     // Where TiltOverlay draws each part, in canvas pixels
     const parts = (rect: DOMRect) => {
-      const { tilt: current, grid: area, zScale: scale, heightShift: shift } = latest.current;
+      const { tilt: current, grid: area, zScale: scale, heightShift: shift } = latestRef.current;
       const { line } = current.settings;
       const onSurface = (x: number, y: number) =>
         toScreen(x, y, sampleGrid(area, x, y) * scale + shift + TILT_LIFT_MM, rect);
@@ -640,20 +647,20 @@ function TiltController({
       drag = {
         target: target ?? 'draw',
         from: from ?? { x: 0, y: 0 },
-        line: latest.current.tilt.settings.line,
+        line: latestRef.current.tilt.settings.line,
         rise: at.rise,
         clientY: event.clientY,
         mmPerPx: at.mmPerPx,
       };
-      latest.current.onDraggingChange(true);
-      latest.current.onCursorChange(tiltCursor(target, true, true));
+      latestRef.current.onDraggingChange(true);
+      latestRef.current.onCursorChange(tiltCursor(target, true, true));
     };
 
     const move = (event: PointerEvent) => {
-      const current = latest.current.tilt;
+      const current = latestRef.current.tilt;
       if (!drag) {
         if (event.target === canvas)
-          latest.current.onCursorChange(tiltCursor(targetAt(event).target, false, event.shiftKey));
+          latestRef.current.onCursorChange(tiltCursor(targetAt(event).target, false, event.shiftKey));
         return;
       }
       if (drag.target === 'handle') {
@@ -671,8 +678,8 @@ function TiltController({
     const release = () => {
       if (!drag) return;
       drag = null;
-      latest.current.onDraggingChange(false);
-      latest.current.onCursorChange(undefined);
+      latestRef.current.onDraggingChange(false);
+      latestRef.current.onCursorChange(undefined);
     };
 
     canvas.addEventListener('pointerdown', press);
@@ -684,8 +691,8 @@ function TiltController({
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('blur', release);
-      latest.current.onDraggingChange(false);
-      latest.current.onCursorChange(undefined);
+      latestRef.current.onDraggingChange(false);
+      latestRef.current.onCursorChange(undefined);
     };
   }, [camera, gl, surfaceRef]);
 
@@ -1105,6 +1112,9 @@ export function MeshScene({
   const spot = useDisposable(createSpotMaterial, []);
   const settings = brush?.settings;
   const pullUp = Boolean(brush?.pull);
+  // three.js reads uniforms from the material on every frame, so they are meant to be updated in place, and React
+  // never renders from them
+  /* eslint-disable react-hooks/immutability */
   useEffect(() => {
     if (!settings) {
       spot.uniforms.uVisible.value = 0;
@@ -1116,6 +1126,7 @@ export function MeshScene({
   useEffect(() => {
     (spot.uniforms.uColour.value as THREE.Color).setRGB(...BRUSH_TINT[pullUp ? 'pull' : 'push'], THREE.SRGBColorSpace);
   }, [spot, pullUp]);
+  /* eslint-enable react-hooks/immutability */
   const stacked = Boolean(comparison && diffRange && diffZRange);
   const topZRange = stacked ? diffZRange : average ? average.zRange : null;
   // When stacked, the height graph drops to sit just below the difference or average graph, which keeps its own zero

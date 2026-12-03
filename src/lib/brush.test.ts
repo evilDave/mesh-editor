@@ -31,11 +31,11 @@ describe('brushWeight', () => {
       expect(weight(0)).toBe(1);
       expect(weight(20)).toBe(0);
       const samples = [1, 5, 10, 15, 19].map(weight);
-      samples.forEach((w, i) => {
+      samples.forEach((w) => {
         expect(w).toBeGreaterThan(0);
         expect(w).toBeLessThan(1);
-        if (i > 0) expect(w).toBeLessThan(samples[i - 1]);
       });
+      samples.slice(1).forEach((w, i) => expect(w).toBeLessThan(samples[i]));
     }
   });
 

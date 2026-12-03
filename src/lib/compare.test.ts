@@ -11,7 +11,7 @@ import {
   overlapArea,
   probedAgainst,
   sampleGrid,
-  setAveraging,
+  withAveraging,
   toggleMulti,
   toggleRole,
 } from './compare';
@@ -73,7 +73,7 @@ describe('toggleMulti', () => {
   });
 
   it('builds an average from nothing', () => {
-    const empty = setAveraging({ roles: { a: null, b: null }, multi: [], averaging: false }, true);
+    const empty = withAveraging({ roles: { a: null, b: null }, multi: [], averaging: false }, true);
     expect(empty.averaging).toBe(true);
     expect(toggleMulti(empty, 'm1')).toEqual({ roles: { a: null, b: null }, multi: ['m1'], averaging: true });
   });
@@ -91,18 +91,18 @@ describe('makeLatest', () => {
   });
 });
 
-describe('setAveraging', () => {
+describe('withAveraging', () => {
   it('averages whichever of A and B are chosen, A first', () => {
-    expect(setAveraging({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual([
+    expect(withAveraging({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual([
       'm1',
       'm2',
     ]);
-    expect(setAveraging({ roles: { a: null, b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m2']);
+    expect(withAveraging({ roles: { a: null, b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m2']);
   });
 
   it('returns the first two averaged meshes to A and B', () => {
     const averaging = { roles: { a: null, b: null }, multi: ['m1', 'm2', 'm3'], averaging: true };
-    expect(setAveraging(averaging, false)).toEqual({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false });
+    expect(withAveraging(averaging, false)).toEqual({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false });
   });
 });
 
