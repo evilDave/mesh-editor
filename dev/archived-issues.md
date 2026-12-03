@@ -7,6 +7,13 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-05 Honour `[bed_mesh] zero_reference_position`
+
+Fixed in 10e84da. The issue assumed Klipper offsets a mesh when loading it. It actually offsets the mesh when it
+calibrates and saves the offset points, so the heights shown were already right. The reference is now read and shown
+in the machine info with the mesh's height there, with a note when that isn't 0. It is also the default "Flat plane
+at" position. `relative_reference_index` is not read, as current Klipper no longer supports it.
+
 ### ME-22 Error when the 3D scene is removed
 
 Fixed in 68e6f68. The cause was pmndrs/drei#2867: `<Html>` changed its target element during its first render, leaving

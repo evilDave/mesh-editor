@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-07** Recognise more probe sections
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
@@ -42,14 +41,6 @@ produces what the user sees, but it has no tests. `meshStats.ts` and `library.ts
 **Fix:** generate fixtures by running the real `bed_mesh.py` sampling (lagrange and bicubic, several pps values, a
 mesh with fewer than 4 points falling back to lagrange), check them in, and compare to within 1e-9. Add unit tests
 for the untested library functions.
-
-### ME-05 Honour `[bed_mesh] zero_reference_position`
-
-When `zero_reference_position` is set, Klipper offsets the loaded mesh so that point sits at Z 0. We don't read it,
-so the "flat at home" plane, the home marker and comparisons between meshes made with different references are all
-wrong for printers that use it. (Older configs call it `relative_reference_index`.)
-
-**Fix:** parse it, show it as part of the machine info, and use it as the reference point when it is present.
 
 ### ME-06 Follow `[include ...]` in config files
 
