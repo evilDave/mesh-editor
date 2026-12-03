@@ -67,6 +67,9 @@ npm run build
 
 ## Things that are easy to get wrong
 
+- **No browser dialogs:** `window.alert`, `confirm` and `prompt` are banned by `no-alert`. Use `useDialogs()` from
+  [src/components/Dialog.tsx](src/components/Dialog.tsx), or `Dialog` itself for a dialog with its own content.
+
 - **TypeScript is installed twice.** typescript-eslint cannot use TypeScript 7 yet, so `typescript` in package.json
   is an alias for `@typescript/typescript6`, and TypeScript 7 is `@typescript/native`, which provides `tsc`. Keep
   both until typescript-eslint supports 7 (see typescript-eslint issue #10940).
@@ -99,9 +102,9 @@ npm run build
   });
   ```
 
-  Collect `pageerror` events and console errors, and accept `window.confirm` dialogs (deleting an editable mesh
-  asks). Useful selectors: `.mesh-item`, the "Make editable" and "2D"/"3D" buttons,
-  `[title="Delete editable mesh"]`, `[title="Remove file"]`, `.scene-labels .scene-label`.
+  Collect `pageerror` events and console errors. Deleting an editable mesh asks first in the app's own dialog
+  (`dialog.message-dialog`), so click its Delete button. Useful selectors: `.mesh-item`, the "Make editable" and
+  "2D"/"3D" buttons, `[title="Delete editable mesh"]`, `[title="Remove file"]`, `.scene-labels .scene-label`.
 
 - To check whether a bug already existed, stash your changes, rebuild and rerun the same script, then pop the stash
   and rebuild.

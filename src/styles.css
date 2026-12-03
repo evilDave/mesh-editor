@@ -327,33 +327,63 @@ input[type='range']:disabled {
   font-size: 12px;
 }
 
-.dialog-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  /* Fixed tracks, so the dialog's max size is the backdrop's and long table lines scroll instead of widening it */
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.5);
-}
-
 .dialog {
-  display: flex;
-  flex-direction: column;
-  max-width: 100%;
-  max-height: 100%;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
   padding: 12px 14px;
+  color: var(--text);
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 8px;
+}
+
+/* Only when open, since a closed <dialog> must stay hidden */
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
 }
 
 .dialog h2 {
   font-size: 13px;
   color: var(--muted);
   margin: 0 12px 0 0;
+}
+
+.message-dialog {
+  width: 380px;
+}
+
+.dialog-message {
+  margin: 10px 0 14px;
+  line-height: 1.4;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.primary:hover {
+  background: #42a5f5;
+}
+
+button.danger {
+  background: #c62828;
+  border-color: #c62828;
+}
+
+button.danger:hover {
+  background: #d84343;
 }
 
 .data-table {

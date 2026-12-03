@@ -33,6 +33,8 @@ export default defineConfig([
       '@eslint-react/use-memo': 'off',
       // useDisposable takes a dependency list like useMemo, so check its callers' lists too
       'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useDisposable$' }],
+      // Browser dialogs block the page and can't be styled: use useDialogs from components/Dialog.tsx
+      'no-alert': 'error',
     },
   },
 

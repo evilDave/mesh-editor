@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { formatTimestamp } from '../lib/library';
 import { editableKey, exportEditables, pointMarks, type EditableMesh } from '../lib/editable';
+import { useDialogs } from './Dialog';
 import { CompareControls, type CompareControlsProps } from './MeshLibrary';
 
 interface Props extends Omit<CompareControlsProps, 'meshKey'> {
@@ -50,6 +51,7 @@ export function EditableMeshes({
   ...compare
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const { confirm } = useDialogs();
   const selected = meshes.find((mesh) => editableKey(mesh.id) === selectedKey) ?? null;
   const name = selected?.profile.name ?? '';
   const duplicate = Boolean(selected && meshes.some((mesh) => mesh !== selected && mesh.profile.name === name.trim()));
@@ -147,9 +149,14 @@ export function EditableMeshes({
                   type="button"
                   className="icon-button"
                   title="Delete editable mesh"
-                  onClick={() => {
-                    if (window.confirm(`Delete editable mesh “${mesh.profile.name}”? Its edits will be lost.`))
-                      onRemove(mesh.id);
+                  onClick={async () => {
+                    const remove = await confirm({
+                      title: 'Delete editable mesh',
+                      message: `Delete “${mesh.profile.name}”? Its edits will be lost.`,
+                      confirmLabel: 'Delete',
+                      danger: true,
+                    });
+                    if (remove) onRemove(mesh.id);
                   }}
                 >
                   ×
