@@ -7,7 +7,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-02** `--port` is not validated
 - [ ] **ME-03** Add ESLint (with react-hooks) and Prettier
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
@@ -27,18 +26,12 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 
-Why this order: the `--port` check is a one-line fix. Lint and formatting go in before the larger changes so
+Why this order: lint and formatting go in before the larger changes so
 those diffs stay readable. Interpolation tests come before the Klipper accuracy work, so any change there is checked
 against Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx
 waits until the features that touch it are in. The README goes last so it describes the finished state.
 
 ## Details
-
-### ME-02 `--port` is not validated
-
-`-p abc` becomes `NaN`, and Node's resulting error is confusing.
-
-**Fix:** require an integer from 1 to 65535, and print the usage text otherwise.
 
 ### ME-03 Add ESLint (with react-hooks) and Prettier
 
