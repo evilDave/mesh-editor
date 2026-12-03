@@ -7,6 +7,11 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-10 Tell the user when saving to browser storage fails
+
+Fixed in 5178f92. `saveEditables` returns whether it worked, and a notice pointing to Export stays up while there are
+editable meshes and the last save failed.
+
 ### ME-09 Export and import editable meshes as JSON
 
 Fixed in ce418b8. The selected editable mesh has an Export button, and the panel header has Import…. There is no
