@@ -7,6 +7,11 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-11 Record undo steps through one helper
+
+Fixed in 451bf5e. A `pushUndo(target)` helper in App.tsx replaces the five copies of the `setHistories` call. The reducer
+the issue suggested was left for ME-12, which moves this state into its own hook.
+
 ### ME-25 Drop compatibility with old stored data
 
 Fixed in cb43d44. `MachineInfo.home` and `zeroReference` are required, and editable meshes without current tracking or

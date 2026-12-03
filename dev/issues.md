@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-11** Record undo steps through one helper
 - [ ] **ME-12** Split App.tsx into hooks and components
 - [ ] **ME-13** Simplify the 2D overlay conditions
 - [ ] **ME-14** Only build the grids the current view needs
@@ -56,15 +55,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-11 Record undo steps through one helper
-
-`setHistories((p) => ({ ...p, [id]: recordEdit(p[id] ?? EMPTY_HISTORY, snapshotOf(target)) }))` is repeated in
-`dab`, `expandShown`, `recordSettingsEdit`, `clearShownEdits` and `revertShownToMeasured` in
-[src/App.tsx](../src/App.tsx).
-
-**Fix:** use a single `pushUndo(target)` helper. Consider a reducer so that an undo step and the change it records
-are applied together.
 
 ### ME-12 Split App.tsx into hooks and components
 
