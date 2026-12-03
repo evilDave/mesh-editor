@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-07** Recognise more probe sections
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 - [ ] **ME-09** Export and import editable meshes as JSON
 - [ ] **ME-10** Tell the user when saving to browser storage fails
@@ -50,13 +49,6 @@ and home are missing, and the app quietly uses another file or the mesh bounds.
 
 **Fix:** have the CLI and dev servers resolve includes relative to the including file, with globs, as Klipper does,
 and send the merged text. For files dropped into the browser, warn when there are includes that could not be read.
-
-### ME-07 Recognise more probe sections
-
-`PROBE_SECTIONS` in [src/lib/klipperConfig.ts](../src/lib/klipperConfig.ts) misses some common probes, such as
-`dockable_probe` and eddy-current variants with other names.
-
-**Fix:** extend the list, and add a test that uses a fixture for each.
 
 ### ME-08 Download printer.cfg with the edited mesh written in
 

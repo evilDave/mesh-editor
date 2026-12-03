@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-07 Recognise more probe sections
+
+Fixed in 7193d15. Added `dockable_probe`, `load_cell_probe`, `idm` and eddy-ng's `probe_eddy_ng <name>`. Named
+sections now match on their first word, so `probe_eddy_current_foo` is no longer taken for a probe. Every supported
+section has a test with an inline config.
+
 ### ME-05 Honour `[bed_mesh] zero_reference_position`
 
 Fixed in 10e84da. The issue assumed Klipper offsets a mesh when loading it. It actually offsets the mesh when it
