@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-08** Download printer.cfg with the edited mesh written in
 - [ ] **ME-09** Export and import editable meshes as JSON
 - [ ] **ME-10** Tell the user when saving to browser storage fails
 - [ ] **ME-11** Record undo steps through one helper
@@ -23,12 +22,13 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-20** Write a README
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
+- [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx waits
-until the features that touch it are in. The README goes near the end so it describes the finished state. The
-interpolation tests (ME-04) were moved to the end because they need Klipper's `bed_mesh.py`, which this repo doesn't
-contain. Following includes (ME-06) was moved to the end because it only matters once configs are loaded straight
-from a Klipper instance, which the app doesn't do yet.
+Why this order: restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
+describes the finished state. The interpolation tests (ME-04) were moved to the end because they need Klipper's
+`bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters
+once configs are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the
+edited mesh written in (ME-08) was moved to the end for now.
 
 ## Details
 
