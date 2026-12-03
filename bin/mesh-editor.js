@@ -34,18 +34,33 @@ Options:
       --no-open      Do not open a browser
   -h, --help         Show this help`;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    port: { type: 'string', short: 'p' },
-    'no-open': { type: 'boolean', default: false },
-    help: { type: 'boolean', short: 'h', default: false },
-  },
-});
+let values, positionals;
+try {
+  ({ values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      port: { type: 'string', short: 'p' },
+      'no-open': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  }));
+} catch (error) {
+  console.error(`mesh-editor: ${error.message}\n\n${usage}`);
+  process.exit(1);
+}
 
 if (values.help) {
   console.log(usage);
   process.exit(0);
+}
+
+let port = DEFAULT_PORT;
+if (values.port !== undefined) {
+  port = /^\d+$/.test(values.port) ? Number(values.port) : NaN;
+  if (!(port >= 1 && port <= 65535)) {
+    console.error(`mesh-editor: invalid port "${values.port}" (expected a whole number from 1 to 65535)\n\n${usage}`);
+    process.exit(1);
+  }
 }
 
 if (!existsSync(path.join(distDir, 'index.html'))) {
@@ -127,4 +142,4 @@ function listen(port, attemptsLeft) {
   });
 }
 
-listen(values.port ? Number(values.port) : DEFAULT_PORT, PORT_ATTEMPTS);
+listen(port, PORT_ATTEMPTS);
