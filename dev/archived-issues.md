@@ -7,6 +7,13 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-24 Know the bed's real size, separate from the travel limits
+
+Fixed in 68bf8f2. The machine has travel (the stepper limits, used for the probe reachable area) and a bed, which the
+user sets under Machine and which is stored per travel limits. A test print's G-code with a different
+`printable_area`/`bed_shape` offers its bed, and a declined one isn't offered again. The test print is simplified and
+kept in IndexedDB across reloads.
+
 ### ME-23 Overlay a test print's first layer from G-code
 
 Fixed in bcdef79. A Test print panel loads a G-code file and reads only its first layer, following Klipper's coordinate

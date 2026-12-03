@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-24** Know the bed's real size, separate from the travel limits
 - [ ] **ME-11** Record undo steps through one helper
 - [ ] **ME-12** Split App.tsx into hooks and components
 - [ ] **ME-13** Simplify the 2D overlay conditions
@@ -23,8 +22,7 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-06** Follow `[include ...]` in config files
 - [ ] **ME-08** Download printer.cfg with the edited mesh written in
 
-Why this order: the bed size (ME-24) comes first because the test-print overlay showed the bed is drawn too wide, and it
-touches App.tsx. Restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
+Why this order: restructuring App.tsx waits until the features that touch it are in. The README goes near the end so it
 describes the finished state. The interpolation tests (ME-04) were moved to the end because they need Klipper's
 `bed_mesh.py`, which this repo doesn't contain. Following includes (ME-06) was moved to the end because it only matters
 once configs are loaded straight from a Klipper instance, which the app doesn't do yet. Downloading printer.cfg with the
@@ -130,24 +128,3 @@ won't-fix.
 
 Cover CLI usage, the dev workflow (`npm run dev`, `MESH_EDITOR_CFG`), the editing steps (tilt, extend, modify),
 where edits are stored, and how to get a mesh back onto the printer.
-
-### ME-24 Know the bed's real size, separate from the travel limits
-
-The bed is taken from `[stepper_x]`/`[stepper_y]` `position_min`/`position_max`, which are how far the toolhead can
-travel, not where the plate is. On the sample printer that is X 0–248, but the plate is 232 wide, so the outline, the
-bed overlay, the tilt presets and Extend's "expand to the bed" all use a bed that is too wide. Klipper has no setting
-for the plate, and an unknown section in printer.cfg stops Klipper starting, so it can't go in the config. Slicers do
-record it: OrcaSlicer and PrusaSlicer write `; printable_area = 0x0,232x0,232x228,0x228` (or `bed_shape`) at the end of
-the G-code.
-
-**Fix:**
-
-- Keep the travel limits for what depends on travel (the probe reachable area), and add a separate bed rectangle for
-  the outline, bed overlay, tilt and expansion.
-- Let the user set the bed (X/Y min and max) in the app, saved in browser storage per printer. Until it is set, use
-  the travel limits as now, and say next to the setting that loading a test print's G-code can fill it in.
-- When a loaded test print's G-code has a `printable_area` or `bed_shape` that differs from the bed in use, show a
-  message offering to use it, and remember the choice for later.
-- Keep the loaded test print in browser storage so it survives a reload (ME-23 kept it in memory only). Simplify its
-  paths first, dropping points that barely change the line, so it stays small; and cope with storage failing as
-  ME-10 does for editable meshes.
