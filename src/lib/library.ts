@@ -1,4 +1,11 @@
-import { parseKlipperConfig, type BedMeshProfile, type HomeInfo, type ParsedConfig, type ProbeInfo, type Rect } from './klipperConfig';
+import {
+  parseKlipperConfig,
+  type BedMeshProfile,
+  type HomeInfo,
+  type ParsedConfig,
+  type ProbeInfo,
+  type Rect,
+} from './klipperConfig';
 
 export interface LoadedFile {
   id: string;
@@ -31,7 +38,12 @@ export interface ResolvedMachine {
 
 let nextFileId = 1;
 
-export function createLoadedFile(input: { name: string; path?: string; lastModified: number; content: string }): LoadedFile {
+export function createLoadedFile(input: {
+  name: string;
+  path?: string;
+  lastModified: number;
+  content: string;
+}): LoadedFile {
   return {
     id: `file-${nextFileId++}`,
     name: input.name,

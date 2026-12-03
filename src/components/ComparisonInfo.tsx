@@ -30,10 +30,18 @@ export function ComparisonInfo({ a, b, comparison, stats }: Props) {
         <h2>Compare</h2>
       </header>
       <dl className="info">
-        <dt><RoleTag role="a" /></dt>
-        <dd><MeshLine entry={a} /></dd>
-        <dt><RoleTag role="b" /></dt>
-        <dd><MeshLine entry={b} /></dd>
+        <dt>
+          <RoleTag role="a" />
+        </dt>
+        <dd>
+          <MeshLine entry={a} />
+        </dd>
+        <dt>
+          <RoleTag role="b" />
+        </dt>
+        <dd>
+          <MeshLine entry={b} />
+        </dd>
       </dl>
 
       {a && b && !comparison && <p className="warning">These meshes don’t overlap, so there is nothing to compare.</p>}
@@ -43,9 +51,13 @@ export function ComparisonInfo({ a, b, comparison, stats }: Props) {
           <h3>Difference (B − A)</h3>
           <dl className="info">
             <dt>Largest rise</dt>
-            <dd>{mm(stats.max.z)} at {coord(stats.max.x, stats.max.y)}</dd>
+            <dd>
+              {mm(stats.max.z)} at {coord(stats.max.x, stats.max.y)}
+            </dd>
             <dt>Largest drop</dt>
-            <dd>{mm(stats.min.z)} at {coord(stats.min.x, stats.min.y)}</dd>
+            <dd>
+              {mm(stats.min.z)} at {coord(stats.min.x, stats.min.y)}
+            </dd>
             <dt>Mean</dt>
             <dd>{mm(stats.mean)}</dd>
             <dt>Median</dt>
@@ -85,7 +97,9 @@ export function MultiComparisonInfo({ entries, deviations, area, partial }: Mult
       <dl className="info">
         {entries.map((entry, index) => (
           <div key={entry.key} className="info-row">
-            <dt><PlusTag latest={index === entries.length - 1} /></dt>
+            <dt>
+              <PlusTag latest={index === entries.length - 1} />
+            </dt>
             <dd>
               <MeshLine entry={entry} />
               {deviations[index] && <span className="note"> · Δ {mm(largest(deviations[index]))}</span>}
@@ -99,15 +113,21 @@ export function MultiComparisonInfo({ entries, deviations, area, partial }: Mult
           <h3>Newest − average</h3>
           <dl className="info">
             <dt>Largest rise</dt>
-            <dd>{mm(latest.max.z)} at {coord(latest.max.x, latest.max.y)}</dd>
+            <dd>
+              {mm(latest.max.z)} at {coord(latest.max.x, latest.max.y)}
+            </dd>
             <dt>Largest drop</dt>
-            <dd>{mm(latest.min.z)} at {coord(latest.min.x, latest.min.y)}</dd>
+            <dd>
+              {mm(latest.min.z)} at {coord(latest.min.x, latest.min.y)}
+            </dd>
             <dt>Mean</dt>
             <dd>{mm(latest.mean)}</dd>
             <dt>Median</dt>
             <dd>{mm(latest.median)}</dd>
             <dt>Averaged area</dt>
-            <dd>{coord(area.minX, area.minY)} – {coord(area.maxX, area.maxY)}</dd>
+            <dd>
+              {coord(area.minX, area.minY)} – {coord(area.maxX, area.maxY)}
+            </dd>
           </dl>
           {partial && <p className="hint">Where only some meshes reach a point, the average uses just those meshes.</p>}
         </>

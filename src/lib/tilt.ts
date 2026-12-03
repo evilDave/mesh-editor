@@ -306,12 +306,7 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 }
 
 /** What the pointer would pick up, in screen pixels; the ends win over the handle, which wins over the line */
-export function tiltTargetAt(
-  pointer: Point,
-  start: Point,
-  end: Point,
-  handle: Point | null,
-): TiltTarget | null {
+export function tiltTargetAt(pointer: Point, start: Point, end: Point, handle: Point | null): TiltTarget | null {
   const near = (p: Point) => Math.hypot(p.x - pointer.x, p.y - pointer.y) <= GRAB_PX;
   if (near(end)) return 'end';
   if (near(start)) return 'start';

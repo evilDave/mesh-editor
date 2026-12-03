@@ -90,7 +90,12 @@ export function sampleGrid(grid: MeshGrid, x: number, y: number): number {
   return lower * (1 - cy.t) + upper * cy.t;
 }
 
-function gridSet(area: Rect, xCount: number, yCount: number, sample: (i: number, j: number) => [number, number]): GridSet {
+function gridSet(
+  area: Rect,
+  xCount: number,
+  yCount: number,
+  sample: (i: number, j: number) => [number, number],
+): GridSet {
   const make = (): MeshGrid => ({ ...area, xCount, yCount, values: [] });
   const set = { a: make(), b: make(), diff: make() };
   for (let j = 0; j < yCount; j++) {

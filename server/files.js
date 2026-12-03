@@ -11,7 +11,12 @@ export async function expandConfigPaths(paths) {
       if (!(await stat(fullPath)).isDirectory()) return [fullPath];
       const entries = await readdir(fullPath, { withFileTypes: true });
       return entries
-        .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && path.extname(entry.name).toLowerCase() === CONFIG_EXTENSION)
+        .filter(
+          (entry) =>
+            entry.isFile() &&
+            !entry.name.startsWith('.') &&
+            path.extname(entry.name).toLowerCase() === CONFIG_EXTENSION,
+        )
         .map((entry) => path.join(fullPath, entry.name))
         .sort();
     }),

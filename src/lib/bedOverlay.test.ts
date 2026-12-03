@@ -2,16 +2,35 @@ import { describe, expect, it } from 'vitest';
 import { bedOverlayLines, drapeLine, surfaceZ } from './bedOverlay';
 import type { MeshGrid } from './interpolate';
 
-const grid: MeshGrid = { minX: 0, maxX: 20, minY: 0, maxY: 20, xCount: 3, yCount: 3, values: [[0, 1, 2], [1, 3, 1], [0, 0, 4]] };
+const grid: MeshGrid = {
+  minX: 0,
+  maxX: 20,
+  minY: 0,
+  maxY: 20,
+  xCount: 3,
+  yCount: 3,
+  values: [
+    [0, 1, 2],
+    [1, 3, 1],
+    [0, 0, 4],
+  ],
+};
 
 describe('bedOverlayLines', () => {
   it('draws the 10 mm grid and bed edges only where the mesh is', () => {
-    const lines = bedOverlayLines({ minX: 0, maxX: 248, minY: 0, maxY: 228 }, { minX: 2, maxX: 35, minY: -5, maxY: 21 });
+    const lines = bedOverlayLines(
+      { minX: 0, maxX: 248, minY: 0, maxY: 228 },
+      { minX: 2, maxX: 35, minY: -5, maxY: 21 },
+    );
     const vertical = lines.filter((l) => l.x0 === l.x1);
     const horizontal = lines.filter((l) => l.y0 === l.y1);
     expect(vertical.map((l) => l.x0)).toEqual([10, 20, 30]);
     expect(vertical.every((l) => l.y0 === 0 && l.y1 === 21 && !l.edge)).toBe(true);
-    expect(horizontal.map((l) => [l.y0, l.edge])).toEqual([[0, true], [10, false], [20, false]]);
+    expect(horizontal.map((l) => [l.y0, l.edge])).toEqual([
+      [0, true],
+      [10, false],
+      [20, false],
+    ]);
     expect(horizontal[0]).toMatchObject({ x0: 2, x1: 35 });
   });
 

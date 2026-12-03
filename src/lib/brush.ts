@@ -59,7 +59,13 @@ export function brushTouches(profile: BedMeshProfile, x: number, y: number, brus
 }
 
 /** Raises every probe point by amount × weight; returns the original points when none fall under the brush */
-export function applyBrush(profile: BedMeshProfile, x: number, y: number, amount: number, brush: BrushSettings): number[][] {
+export function applyBrush(
+  profile: BedMeshProfile,
+  x: number,
+  y: number,
+  amount: number,
+  brush: BrushSettings,
+): number[][] {
   const grid: MeshGrid = { ...profile, values: profile.points };
   let changed = false;
   const points = profile.points.map((row, j) =>

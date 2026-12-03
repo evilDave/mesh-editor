@@ -27,7 +27,8 @@ const UNIT_LABELS: Record<TiltUnit, string> = { mm: 'mm', degrees: '°' };
 
 const ADJUST_HELP =
   'Drag the ends of the yellow line to move them, or the line itself to shift it. Drag the handle at the bed’s far edge up or down to set the amount; Shift gives finer steps. Drag across the bed to draw a new line; in 3D hold Shift to draw, as a plain drag orbits. The grey ghost shows the mesh before tilting. Open Modify to brush instead.';
-const DIRECTION_HELP = 'Clockwise or anticlockwise as seen looking along the line from its start (white end) to its end (arrow).';
+const DIRECTION_HELP =
+  'Clockwise or anticlockwise as seen looking along the line from its start (white end) to its end (arrow).';
 const AWAY_HELP = 'Show the mesh on its own, without A, B or + meshes, to adjust the axis in the view.';
 const ORDER_HELP =
   'The rise is measured at the part of the bed furthest from the line. Tilting comes before extending and hand edits, which ride along on the tilted surface.';
@@ -47,16 +48,25 @@ export function TiltPanel({ settings, onChange, canAdjust }: Props) {
   return (
     <>
       <label className="toggle">
-        <input type="checkbox" checked={enabled} onChange={(event) => onChange({ ...settings, enabled: event.target.checked })} />
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) => onChange({ ...settings, enabled: event.target.checked })}
+        />
         Tilt mesh
       </label>
 
       <fieldset className="step-controls" disabled={!enabled}>
         <label className="field">
           <span>Tilt about</span>
-          <select value={settings.preset} onChange={(event) => onChange({ ...settings, preset: event.target.value as TiltPreset })}>
+          <select
+            value={settings.preset}
+            onChange={(event) => onChange({ ...settings, preset: event.target.value as TiltPreset })}
+          >
             {TILT_PRESETS.map(({ value, label }) => (
-              <option key={value} value={value}>{label}</option>
+              <option key={value} value={value}>
+                {label}
+              </option>
             ))}
           </select>
         </label>
@@ -69,7 +79,9 @@ export function TiltPanel({ settings, onChange, canAdjust }: Props) {
           {coordinate('x1', 'End X (mm)')}
           {coordinate('y1', 'End Y (mm)')}
         </div>
-        {enabled && tooShort && <p className="warning">The line needs to be at least {MIN_TILT_LINE_MM} mm long to tilt about.</p>}
+        {enabled && tooShort && (
+          <p className="warning">The line needs to be at least {MIN_TILT_LINE_MM} mm long to tilt about.</p>
+        )}
 
         <div className="field" title={DIRECTION_HELP}>
           <span className="has-detail">Direction</span>
@@ -127,7 +139,9 @@ export function TiltPanel({ settings, onChange, canAdjust }: Props) {
             : 'Level, so nothing is tilted yet.'}
         </p>
         <p className="hint step-hint has-detail" title={canAdjust ? ADJUST_HELP : AWAY_HELP}>
-          {canAdjust ? 'Drag the line, its ends or the handle in the view.' : 'Show the mesh on its own to adjust the axis.'}
+          {canAdjust
+            ? 'Drag the line, its ends or the handle in the view.'
+            : 'Show the mesh on its own to adjust the axis.'}
         </p>
       </fieldset>
     </>

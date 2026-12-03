@@ -23,7 +23,8 @@ interface Props {
 }
 
 export function ExtensionControls({ settings, onChange, disabled = false, expanded, pendingEdits, onResolve }: Props) {
-  const set = <K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) => onChange({ ...settings, [key]: value });
+  const set = <K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) =>
+    onChange({ ...settings, [key]: value });
   const { method, easing } = settings;
 
   return (
@@ -32,7 +33,9 @@ export function ExtensionControls({ settings, onChange, disabled = false, expand
         <span>Extend added points</span>
         <select value={method} onChange={(event) => set('method', event.target.value as ExtensionMethod)}>
           {EXTENSION_METHODS.map(({ value, label }) => (
-            <option key={value} value={value}>{label}</option>
+            <option key={value} value={value}>
+              {label}
+            </option>
           ))}
         </select>
       </label>
@@ -67,7 +70,9 @@ export function ExtensionControls({ settings, onChange, disabled = false, expand
             <span>Easing</span>
             <select value={easing} onChange={(event) => set('easing', event.target.value as ExtensionEasing)}>
               {EXTENSION_EASINGS.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
+                <option key={value} value={value}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
@@ -82,7 +87,9 @@ export function ExtensionControls({ settings, onChange, disabled = false, expand
                 type="range"
                 {...EXTENSION_LIMITS.easeDistance}
                 value={settings.easeDistance[easing]}
-                onChange={(event) => set('easeDistance', { ...settings.easeDistance, [easing]: Number(event.target.value) })}
+                onChange={(event) =>
+                  set('easeDistance', { ...settings.easeDistance, [easing]: Number(event.target.value) })
+                }
               />
             </label>
           )}
@@ -100,9 +107,15 @@ export function ExtensionControls({ settings, onChange, disabled = false, expand
             overwrite them with the new extension?
           </p>
           <div className="button-row">
-            <button type="button" onClick={() => onResolve('keep')}>Keep edits</button>
-            <button type="button" onClick={() => onResolve('overwrite')}>Overwrite</button>
-            <button type="button" onClick={() => onResolve('cancel')}>Cancel</button>
+            <button type="button" onClick={() => onResolve('keep')}>
+              Keep edits
+            </button>
+            <button type="button" onClick={() => onResolve('overwrite')}>
+              Overwrite
+            </button>
+            <button type="button" onClick={() => onResolve('cancel')}>
+              Cancel
+            </button>
           </div>
         </div>
       )}

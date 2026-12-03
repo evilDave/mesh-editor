@@ -11,12 +11,12 @@ Notes for future consideration. Nothing here is implemented yet.
 
 ## General distribution
 
-| Option | Notes |
-|---|---|
-| Static hosting (GitHub Pages, Cloudflare Pages, Netlify) | Free, and config files never leave the browser. GitHub Pages needs `base` set in Vite and the `/api/files` fetch made relative. |
-| npm / `npx` | `package.json` already has `bin` and `files`. Needs a scoped package name, and react/three should move to `devDependencies` because they are bundled into `dist/`. |
-| Single executable (Bun, Node single executable applications, Deno) | 50–110 MB each. Unsigned binaries trigger macOS Gatekeeper and Windows SmartScreen warnings. |
-| Tauri desktop app | Small, with native file dialogs, but needs the Rust toolchain. Only worth it for direct file write-back off the Pi. |
+| Option                                                             | Notes                                                                                                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Static hosting (GitHub Pages, Cloudflare Pages, Netlify)           | Free, and config files never leave the browser. GitHub Pages needs `base` set in Vite and the `/api/files` fetch made relative.                                    |
+| npm / `npx`                                                        | `package.json` already has `bin` and `files`. Needs a scoped package name, and react/three should move to `devDependencies` because they are bundled into `dist/`. |
+| Single executable (Bun, Node single executable applications, Deno) | 50–110 MB each. Unsigned binaries trigger macOS Gatekeeper and Windows SmartScreen warnings.                                                                       |
+| Tauri desktop app                                                  | Small, with native file dialogs, but needs the Rust toolchain. Only worth it for direct file write-back off the Pi.                                                |
 
 ## Preferred direction: serve it on the printer's Pi
 

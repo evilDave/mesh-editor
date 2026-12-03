@@ -33,7 +33,15 @@ export interface CompareControlsProps {
 }
 
 /** A/B buttons, or + once averaging, shown at the start of every mesh row */
-export function CompareControls({ meshKey: key, roles, multi, averaging, onToggleRole, onToggleMulti, editable = false }: CompareControlsProps) {
+export function CompareControls({
+  meshKey: key,
+  roles,
+  multi,
+  averaging,
+  onToggleRole,
+  onToggleMulti,
+  editable = false,
+}: CompareControlsProps) {
   const canAdd = Boolean(roles.a && roles.b) && !editable;
   if (editable && averaging) return null;
 
@@ -55,20 +63,20 @@ export function CompareControls({ meshKey: key, roles, multi, averaging, onToggl
   return (
     <>
       {averaging && plusButton()}
-      {!averaging && COMPARE_ROLES.map((role) => (
-        <button
-          key={role}
-          type="button"
-          className={roles[role] === key ? 'role-button active' : 'role-button'}
-          style={tintStyle(role)}
-          title={roles[role] === key ? `Stop comparing as ${role.toUpperCase()}` : `Compare as ${role.toUpperCase()}`}
-          onClick={() => onToggleRole(role, key)}
-        >
-          {role.toUpperCase()}
-        </button>
-      ))}
-      {!averaging && canAdd &&
-        (key === roles.a || key === roles.b ? <span className="role-spacer" /> : plusButton())}
+      {!averaging &&
+        COMPARE_ROLES.map((role) => (
+          <button
+            key={role}
+            type="button"
+            className={roles[role] === key ? 'role-button active' : 'role-button'}
+            style={tintStyle(role)}
+            title={roles[role] === key ? `Stop comparing as ${role.toUpperCase()}` : `Compare as ${role.toUpperCase()}`}
+            onClick={() => onToggleRole(role, key)}
+          >
+            {role.toUpperCase()}
+          </button>
+        ))}
+      {!averaging && canAdd && (key === roles.a || key === roles.b ? <span className="role-spacer" /> : plusButton())}
     </>
   );
 }
@@ -112,13 +120,21 @@ export function MeshLibrary({
   };
 
   return (
-    <section className="panel drop-target" onDragEnter={dragOver} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
+    <section
+      className="panel drop-target"
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={drop}
+    >
       <header className="panel-header">
         <h2>Meshes</h2>
         <button type="button" disabled={files.length === 0} title="Remove every loaded file" onClick={onClearFiles}>
           Clear files
         </button>
-        <button type="button" onClick={() => inputRef.current?.click()}>Open file…</button>
+        <button type="button" onClick={() => inputRef.current?.click()}>
+          Open file…
+        </button>
         <input
           ref={inputRef}
           type="file"
@@ -132,16 +148,24 @@ export function MeshLibrary({
         />
       </header>
 
-      {files.length === 0 && (
-        <p className="hint">Drop a Klipper printer.cfg here, or use “Open file…”.</p>
-      )}
+      {files.length === 0 && <p className="hint">Drop a Klipper printer.cfg here, or use “Open file…”.</p>}
 
       <div className="compare-mode">
         <div className="segmented">
-          <button type="button" className={averaging ? '' : 'active'} disabled={files.length === 0} onClick={() => onSetAveraging(false)}>
+          <button
+            type="button"
+            className={averaging ? '' : 'active'}
+            disabled={files.length === 0}
+            onClick={() => onSetAveraging(false)}
+          >
             Difference
           </button>
-          <button type="button" className={averaging ? 'active' : ''} disabled={files.length === 0} onClick={() => onSetAveraging(true)}>
+          <button
+            type="button"
+            className={averaging ? 'active' : ''}
+            disabled={files.length === 0}
+            onClick={() => onSetAveraging(true)}
+          >
             Average
           </button>
         </div>
@@ -154,10 +178,10 @@ export function MeshLibrary({
         <div key={file.id} className="file-group">
           <div className="file-heading">
             <div>
-              <div className="file-name" title={file.path ?? file.name}>{file.name}</div>
-              <div className="file-meta">
-                Modified {formatTimestamp(file.lastModified)}
+              <div className="file-name" title={file.path ?? file.name}>
+                {file.name}
               </div>
+              <div className="file-meta">Modified {formatTimestamp(file.lastModified)}</div>
             </div>
             <button type="button" className="icon-button" title="Remove file" onClick={() => onRemoveFile(file.id)}>
               ×
@@ -170,7 +194,12 @@ export function MeshLibrary({
             {file.config.meshes.map((mesh) => {
               const key = meshKey(file.id, mesh.name);
               return (
-                <li key={key} className="mesh-row" onMouseEnter={() => onHoverMesh(key)} onMouseLeave={() => onHoverMesh(null)}>
+                <li
+                  key={key}
+                  className="mesh-row"
+                  onMouseEnter={() => onHoverMesh(key)}
+                  onMouseLeave={() => onHoverMesh(null)}
+                >
                   <CompareControls
                     meshKey={key}
                     roles={roles}
@@ -185,7 +214,9 @@ export function MeshLibrary({
                     onClick={() => onSelect(key)}
                   >
                     <span>{mesh.name}</span>
-                    <span className="mesh-size">{mesh.xCount}×{mesh.yCount}</span>
+                    <span className="mesh-size">
+                      {mesh.xCount}×{mesh.yCount}
+                    </span>
                   </button>
                 </li>
               );
@@ -193,7 +224,9 @@ export function MeshLibrary({
           </ul>
 
           {file.config.warnings.map((warning) => (
-            <p key={warning} className="warning">{warning}</p>
+            <p key={warning} className="warning">
+              {warning}
+            </p>
           ))}
         </div>
       ))}

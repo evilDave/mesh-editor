@@ -54,7 +54,13 @@ export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }:
   );
 }
 
-function MeshInfoBody({ entry, stats, machine, probeArea, algorithm }: Omit<Props, 'embedded'> & { algorithm: string }) {
+function MeshInfoBody({
+  entry,
+  stats,
+  machine,
+  probeArea,
+  algorithm,
+}: Omit<Props, 'embedded'> & { algorithm: string }) {
   const { profile, file } = entry;
   const homeProbe = homeProbePoint(machine);
   return (
@@ -62,19 +68,25 @@ function MeshInfoBody({ entry, stats, machine, probeArea, algorithm }: Omit<Prop
       <dl className="info">
         <Row label="File">{file.name}</Row>
         <Row label="Modified">{formatTimestamp(file.lastModified)}</Row>
-        <Row label="Probe count">{profile.xCount} × {profile.yCount}</Row>
+        <Row label="Probe count">
+          {profile.xCount} × {profile.yCount}
+        </Row>
         <Row label="Interpolation">
           {algorithm}
-          {algorithm !== profile.algo && <span className="note"> (configured {profile.algo})</span>}
-          , pps {profile.xPps},{profile.yPps}, tension {profile.tension}
+          {algorithm !== profile.algo && <span className="note"> (configured {profile.algo})</span>}, pps {profile.xPps}
+          ,{profile.yPps}, tension {profile.tension}
         </Row>
         <Row label="Mesh area">{rect(profile)}</Row>
       </dl>
 
       <h3>Probed heights</h3>
       <dl className="info">
-        <Row label="Max">{mm(stats.max.z)} at {coord(stats.max.x, stats.max.y)}</Row>
-        <Row label="Min">{mm(stats.min.z)} at {coord(stats.min.x, stats.min.y)}</Row>
+        <Row label="Max">
+          {mm(stats.max.z)} at {coord(stats.max.x, stats.max.y)}
+        </Row>
+        <Row label="Min">
+          {mm(stats.min.z)} at {coord(stats.min.x, stats.min.y)}
+        </Row>
         <Row label="Range">{mm(stats.range)}</Row>
         <Row label="Mean offset">{mm(stats.mean)}</Row>
         <Row label="Median offset">{mm(stats.median)}</Row>

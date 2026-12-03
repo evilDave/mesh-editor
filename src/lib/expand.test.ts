@@ -9,7 +9,9 @@ import type { BedMeshProfile, Rect } from './klipperConfig';
 const measured: BedMeshProfile = {
   name: 'dkc',
   version: 1,
-  points: Array.from({ length: 17 }, (_, j) => Array.from({ length: 17 }, (_, i) => Math.sin(i / 3) * 0.1 + Math.cos(j / 4) * 0.05)),
+  points: Array.from({ length: 17 }, (_, j) =>
+    Array.from({ length: 17 }, (_, i) => Math.sin(i / 3) * 0.1 + Math.cos(j / 4) * 0.05),
+  ),
   minX: 2,
   maxX: 213.36,
   minY: 2,
@@ -46,7 +48,9 @@ describe('expandProfile', () => {
     expect(expanded.maxY).toBeCloseTo(235.6, 6);
     expect(expanded.minX).toBeLessThanOrEqual(bed.minX);
     expect(expanded.maxY).toBeGreaterThanOrEqual(bed.maxY);
-    const rows = expanded.points.slice(added.front, added.front + 17).map((row) => row.slice(added.left, added.left + 17));
+    const rows = expanded.points
+      .slice(added.front, added.front + 17)
+      .map((row) => row.slice(added.left, added.left + 17));
     expect(rows).toEqual(measured.points);
   });
 
@@ -70,7 +74,15 @@ describe('expandProfile', () => {
 
 describe('padGrid', () => {
   it('repeats edges and corners outwards', () => {
-    expect(padGrid([[1, 2], [3, 4]], { left: 1, right: 0, front: 0, back: 1 })).toEqual([
+    expect(
+      padGrid(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        { left: 1, right: 0, front: 0, back: 1 },
+      ),
+    ).toEqual([
       [1, 1, 2],
       [3, 3, 4],
       [3, 3, 4],
@@ -89,7 +101,13 @@ describe('exceedsLagrange', () => {
 
 describe('expandEditable', () => {
   const mesh = createEditable(measured, 'test', { bed, probe: null }, []);
-  const edited = { ...mesh, profile: { ...mesh.profile, points: mesh.profile.points.map((row, j) => row.map((z, i) => (j === 0 && i === 0 ? z + 0.1 : z))) } };
+  const edited = {
+    ...mesh,
+    profile: {
+      ...mesh.profile,
+      points: mesh.profile.points.map((row, j) => row.map((z, i) => (j === 0 && i === 0 ? z + 0.1 : z))),
+    },
+  };
   const added = planExpansion(measured, bed)!;
   const expanded = expandEditable(edited, added, undefined, FLAT_EXTENSION);
 

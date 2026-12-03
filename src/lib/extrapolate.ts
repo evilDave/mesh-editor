@@ -70,7 +70,9 @@ export function sanitiseExtension(value: unknown): ExtensionSettings {
   const easing = EXTENSION_EASINGS.some((e) => e.value === stored.easing) ? stored.easing! : DEFAULT_EXTENSION.easing;
   // Older settings kept one distance shared by both easings; it carries over to whichever was in use
   const shared = stored.easeDistance as unknown;
-  const distances = (typeof shared === 'number' ? { [easing]: shared } : shared ?? {}) as Partial<Record<DistanceEasing, number>>;
+  const distances = (typeof shared === 'number' ? { [easing]: shared } : (shared ?? {})) as Partial<
+    Record<DistanceEasing, number>
+  >;
   const distance = (key: DistanceEasing) =>
     within(distances[key], EXTENSION_LIMITS.easeDistance) ? distances[key] : DEFAULT_EXTENSION.easeDistance[key];
   return {
@@ -79,7 +81,9 @@ export function sanitiseExtension(value: unknown): ExtensionSettings {
     easeDistance: { fade: distance('fade'), exponential: distance('exponential') },
     fitPoints: {
       slope: within(fit.slope, EXTENSION_LIMITS.fitPoints.slope) ? fit.slope : DEFAULT_EXTENSION.fitPoints.slope,
-      curvature: within(fit.curvature, EXTENSION_LIMITS.fitPoints.curvature) ? fit.curvature : DEFAULT_EXTENSION.fitPoints.curvature,
+      curvature: within(fit.curvature, EXTENSION_LIMITS.fitPoints.curvature)
+        ? fit.curvature
+        : DEFAULT_EXTENSION.fitPoints.curvature,
     },
     smoothing: within(stored.smoothing, EXTENSION_LIMITS.smoothing) ? stored.smoothing : DEFAULT_EXTENSION.smoothing,
   };
@@ -122,7 +126,11 @@ function easingOf(settings: ExtensionSettings): { weight: (u: number) => number;
 
 /** Least-squares slope and curvature of a curve held through the edge point, so the extension starts at its value */
 function fitEdge(line: number[], step: number, points: number, degree: 1 | 2) {
-  let tt = 0, ttt = 0, tttt = 0, tr = 0, ttr = 0;
+  let tt = 0,
+    ttt = 0,
+    tttt = 0,
+    tr = 0,
+    ttr = 0;
   for (let k = 1; k < points; k++) {
     const t = -k * step;
     const r = line[k] - line[0];
@@ -136,7 +144,9 @@ function fitEdge(line: number[], step: number, points: number, degree: 1 | 2) {
   const slopeFor = (curvature: number) => (tr - (curvature * ttt) / 2) / tt;
   if (degree === 1) return { slope: tr / tt, curvature: 0, slopeFor };
   // Basis t and t²/2, so the second coefficient is the curvature itself
-  const a = tt, b = ttt / 2, d = tttt / 4;
+  const a = tt,
+    b = ttt / 2,
+    d = tttt / 4;
   const det = a * d - b * b;
   return { slope: (tr * d - (ttr / 2) * b) / det, curvature: (a * (ttr / 2) - b * tr) / det, slopeFor };
 }
@@ -235,9 +245,10 @@ export function extrapolateRegion(
   const measuredColumns = measured[0].map((_, i) => measured.map((values) => values[i]));
   const reversed = (lines: number[][]) => lines.map((line) => [...line].reverse());
   const extend = (lines: number[][], step: number, count: number) =>
-    smoothCurvature(lines.map((line) => fitLine(line, step, settings)), settings).map((fit) =>
-      extendFit(fit, step, count, settings),
-    );
+    smoothCurvature(
+      lines.map((line) => fitLine(line, step, settings)),
+      settings,
+    ).map((fit) => extendFit(fit, step, count, settings));
 
   const lefts = extend(measured, spacing.dx, column).map((values) => values.reverse());
   const rights = extend(reversed(measured), spacing.dx, right);

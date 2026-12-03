@@ -31,13 +31,22 @@ export function DataTable({ profile, expansionNote = null, onClose }: Props) {
 
   return (
     <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-label={`Data table for ${profile.name}`} onClick={(event) => event.stopPropagation()}>
+      <div
+        className="dialog"
+        role="dialog"
+        aria-label={`Data table for ${profile.name}`}
+        onClick={(event) => event.stopPropagation()}
+      >
         <header className="panel-header">
           <h2>[bed_mesh {profile.name}]</h2>
           <div className="button-row">
             {copied && <span className="note">{copied === 'yes' ? 'Copied' : 'Copy failed'}</span>}
-            <button type="button" onClick={copy}>Copy</button>
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>×</button>
+            <button type="button" onClick={copy}>
+              Copy
+            </button>
+            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+              ×
+            </button>
           </div>
         </header>
         <p className="hint">

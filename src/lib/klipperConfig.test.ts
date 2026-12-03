@@ -38,7 +38,10 @@ describe('parseKlipperConfig', () => {
   });
 
   it('places the probe at the home position plus its offsets', () => {
-    expect(homeProbePoint({ home: config.machine.home ?? null, probe: config.machine.probe })).toEqual({ x: 89.5, y: 77 });
+    expect(homeProbePoint({ home: config.machine.home ?? null, probe: config.machine.probe })).toEqual({
+      x: 89.5,
+      y: 77,
+    });
     expect(homeProbePoint({ home: config.machine.home ?? null, probe: null })).toBeNull();
   });
 
@@ -71,8 +74,19 @@ describe('interpolatedGrid', () => {
 
   it('leaves a flat mesh flat', () => {
     const flat: BedMeshProfile = {
-      name: 'flat', version: 1, points: Array.from({ length: 5 }, () => Array(5).fill(0.1)),
-      minX: 0, maxX: 100, minY: 0, maxY: 100, xCount: 5, yCount: 5, xPps: 2, yPps: 2, algo: 'bicubic', tension: 0.2,
+      name: 'flat',
+      version: 1,
+      points: Array.from({ length: 5 }, () => Array(5).fill(0.1)),
+      minX: 0,
+      maxX: 100,
+      minY: 0,
+      maxY: 100,
+      xCount: 5,
+      yCount: 5,
+      xPps: 2,
+      yPps: 2,
+      algo: 'bicubic',
+      tension: 0.2,
     };
     const stats = computeStats(interpolatedGrid(flat));
     expect(stats.min.z).toBeCloseTo(0.1);

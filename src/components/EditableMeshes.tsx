@@ -49,7 +49,12 @@ export function EditableMeshes({
     <div className="mesh-workspace" aria-label={`Editing ${name || 'unnamed mesh'}`}>
       <label className="field">
         <span>Name</span>
-        <input type="text" value={name} spellCheck={false} onChange={(event) => onRename(selected.id, event.target.value)} />
+        <input
+          type="text"
+          value={name}
+          spellCheck={false}
+          onChange={(event) => onRename(selected.id, event.target.value)}
+        />
       </label>
       {!name.trim() && <p className="warning">Klipper needs a name for the [bed_mesh] section.</p>}
       {duplicate && <p className="warning">Another editable mesh already has this name.</p>}
@@ -63,8 +68,12 @@ export function EditableMeshes({
         {selected.tilt.enabled && ' · tilted'}
       </p>
       <div className="button-row edit-actions">
-        <button type="button" disabled={!canUndo} title={`Undo (${MODIFIER}+Z)`} onClick={onUndo}>Undo</button>
-        <button type="button" disabled={!canRedo} title={`Redo (${MODIFIER}+Shift+Z)`} onClick={onRedo}>Redo</button>
+        <button type="button" disabled={!canUndo} title={`Undo (${MODIFIER}+Z)`} onClick={onUndo}>
+          Undo
+        </button>
+        <button type="button" disabled={!canRedo} title={`Redo (${MODIFIER}+Shift+Z)`} onClick={onRedo}>
+          Redo
+        </button>
       </div>
       {children}
     </div>
@@ -93,14 +102,17 @@ export function EditableMeshes({
                   onClick={() => onSelect(key)}
                 >
                   <span>{mesh.profile.name || <em className="note">unnamed</em>}</span>
-                  <span className="mesh-size">{mesh.profile.xCount}×{mesh.profile.yCount}</span>
+                  <span className="mesh-size">
+                    {mesh.profile.xCount}×{mesh.profile.yCount}
+                  </span>
                 </button>
                 <button
                   type="button"
                   className="icon-button"
                   title="Delete editable mesh"
                   onClick={() => {
-                    if (window.confirm(`Delete editable mesh “${mesh.profile.name}”? Its edits will be lost.`)) onRemove(mesh.id);
+                    if (window.confirm(`Delete editable mesh “${mesh.profile.name}”? Its edits will be lost.`))
+                      onRemove(mesh.id);
                   }}
                 >
                   ×

@@ -15,7 +15,15 @@ import {
   withUnit,
   type TiltSettings,
 } from './tilt';
-import { createEditable, editCounts, expandEditable, originalProfile, pointMarks, retiltEditable, untiltedProfile } from './editable';
+import {
+  createEditable,
+  editCounts,
+  expandEditable,
+  originalProfile,
+  pointMarks,
+  retiltEditable,
+  untiltedProfile,
+} from './editable';
 import type { BedMeshProfile, Rect } from './klipperConfig';
 
 const bed: Rect = { minX: 0, maxX: 248, minY: 0, maxY: 228 };
@@ -115,7 +123,17 @@ const profile = (points: number[][]): BedMeshProfile => ({
 
 describe('retiltEditable', () => {
   const machine = { bed: null, probe: null };
-  const flat = () => createEditable(profile([[0, 0, 0], [0, 0, 0], [0, 0, 0]]), 'test', machine, []);
+  const flat = () =>
+    createEditable(
+      profile([
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ]),
+      'test',
+      machine,
+      [],
+    );
   const meshBed: Rect = { minX: 0, maxX: 200, minY: 0, maxY: 200 };
   const tilt = fitTilt({ ...DEFAULT_TILT, enabled: true, amount: 0.2 }, meshBed);
 
@@ -137,7 +155,13 @@ describe('retiltEditable', () => {
 
   it('fills added points again from the tilted measured points', () => {
     const expanded = expandEditable(flat(), { left: 0, right: 1, front: 0, back: 0 });
-    const tilted = retiltEditable(expanded, fitTilt({ ...DEFAULT_TILT, enabled: true, amount: 0.2, preset: 'custom', line: { x0: 0, y0: 0, x1: 0, y1: 200 } }, meshBed));
+    const tilted = retiltEditable(
+      expanded,
+      fitTilt(
+        { ...DEFAULT_TILT, enabled: true, amount: 0.2, preset: 'custom', line: { x0: 0, y0: 0, x1: 0, y1: 200 } },
+        meshBed,
+      ),
+    );
     const marks = pointMarks(tilted);
     expect(marks[0][3].added).toBe(true);
     expect(marks[0][3].edited).toBe(false);
@@ -146,12 +170,23 @@ describe('retiltEditable', () => {
   });
 
   it('recovers the measured points as they were before tilting, extending and editing', () => {
-    const measured = createEditable(profile([[0, 0.01, 0.02], [0.03, 0.04, 0.05], [0.06, 0.07, 0.08]]), 'test', machine, []);
+    const measured = createEditable(
+      profile([
+        [0, 0.01, 0.02],
+        [0.03, 0.04, 0.05],
+        [0.06, 0.07, 0.08],
+      ]),
+      'test',
+      machine,
+      [],
+    );
     const expanded = expandEditable(measured, { left: 1, right: 0, front: 0, back: 1 });
     const tilted = retiltEditable(expanded, fitTilt({ ...DEFAULT_TILT, enabled: true, amount: 0.3 }, meshBed));
     tilted.profile.points[1][2] += 0.05;
     const original = originalProfile(tilted);
-    expect([original.xCount, original.yCount, original.minX, original.maxX, original.minY, original.maxY]).toEqual([3, 3, 0, 200, 0, 200]);
+    expect([original.xCount, original.yCount, original.minX, original.maxX, original.minY, original.maxY]).toEqual([
+      3, 3, 0, 200, 0, 200,
+    ]);
     original.points.flat().forEach((z, k) => expect(z).toBeCloseTo(measured.profile.points.flat()[k]));
   });
 });

@@ -22,7 +22,11 @@ interface Props {
   onRevertToMeasured: () => void;
 }
 
-function ExpandControl({ mesh, expansion, onExpand }: {
+function ExpandControl({
+  mesh,
+  expansion,
+  onExpand,
+}: {
   mesh: EditableMesh;
   expansion: ExpansionOption;
   onExpand: (switchToBicubic: boolean) => void;
@@ -31,8 +35,12 @@ function ExpandControl({ mesh, expansion, onExpand }: {
   if (!bedKnown) {
     return (
       <>
-        <p className="hint">Expanding needs the bed size from [stepper_x] and [stepper_y]; load the printer’s config.</p>
-        <button type="button" disabled>Expand mesh</button>
+        <p className="hint">
+          Expanding needs the bed size from [stepper_x] and [stepper_y]; load the printer’s config.
+        </p>
+        <button type="button" disabled>
+          Expand mesh
+        </button>
       </>
     );
   }
@@ -49,8 +57,8 @@ function ExpandControl({ mesh, expansion, onExpand }: {
     return (
       <>
         <p className="warning">
-          Klipper’s lagrange interpolation is limited to {LAGRANGE_MAX_POINTS} points per side, so expanding to {size} needs
-          bicubic, which also changes the surface between the measured points.
+          Klipper’s lagrange interpolation is limited to {LAGRANGE_MAX_POINTS} points per side, so expanding to {size}{' '}
+          needs bicubic, which also changes the surface between the measured points.
         </p>
         <button type="button" onClick={() => onExpand(true)}>
           Switch to bicubic and expand

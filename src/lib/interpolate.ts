@@ -35,9 +35,7 @@ export function interpolatedGrid(profile: BedMeshProfile): MeshGrid {
   const yCount = (profile.yCount - 1) * yMult + 1;
 
   const matrix = Array.from({ length: yCount }, (_, j) =>
-    Array.from({ length: xCount }, (_, i) =>
-      i % xMult || j % yMult ? 0 : profile.points[j / yMult][i / xMult],
-    ),
+    Array.from({ length: xCount }, (_, i) => (i % xMult || j % yMult ? 0 : profile.points[j / yMult][i / xMult])),
   );
 
   const grid: MeshGrid = {

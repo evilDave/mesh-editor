@@ -79,10 +79,7 @@ interface Layout {
 function computeLayout(bed: Rect, width: number, height: number): Layout {
   const bedW = bed.maxX - bed.minX;
   const bedH = bed.maxY - bed.minY;
-  const scale = Math.min(
-    (width - PADDING.left - PADDING.right) / bedW,
-    (height - PADDING.top - PADDING.bottom) / bedH,
-  );
+  const scale = Math.min((width - PADDING.left - PADDING.right) / bedW, (height - PADDING.top - PADDING.bottom) / bedH);
   return {
     scale,
     left: PADDING.left + (width - PADDING.left - PADDING.right - bedW * scale) / 2,
@@ -145,7 +142,12 @@ export function Heatmap2D({
     ctx.clearRect(0, 0, size.width, size.height);
 
     ctx.fillStyle = '#2b2f36';
-    ctx.fillRect(px(bed.minX), py(bed.maxY), (bed.maxX - bed.minX) * layout.scale, (bed.maxY - bed.minY) * layout.scale);
+    ctx.fillRect(
+      px(bed.minX),
+      py(bed.maxY),
+      (bed.maxX - bed.minX) * layout.scale,
+      (bed.maxY - bed.minY) * layout.scale,
+    );
 
     const cellW = surface.xCount > 1 ? (surface.maxX - surface.minX) / (surface.xCount - 1) : 1;
     const cellH = surface.yCount > 1 ? (surface.maxY - surface.minY) / (surface.yCount - 1) : 1;
@@ -156,7 +158,12 @@ export function Heatmap2D({
         const y0 = Math.max(surface.minY, gridY(surface, j) - cellH / 2);
         const y1 = Math.min(surface.maxY, gridY(surface, j) + cellH / 2);
         ctx.fillStyle = cssColour(colourForValue(surface.values[j][i], colourRange));
-        ctx.fillRect(Math.floor(px(x0)), Math.floor(py(y1)), Math.ceil((x1 - x0) * layout.scale) + 1, Math.ceil((y1 - y0) * layout.scale) + 1);
+        ctx.fillRect(
+          Math.floor(px(x0)),
+          Math.floor(py(y1)),
+          Math.ceil((x1 - x0) * layout.scale) + 1,
+          Math.ceil((y1 - y0) * layout.scale) + 1,
+        );
       }
     }
 
@@ -179,7 +186,12 @@ export function Heatmap2D({
       ctx.strokeStyle = colour;
       ctx.lineWidth = 1.5;
       ctx.setLineDash(dash);
-      ctx.strokeRect(px(rect.minX), py(rect.maxY), (rect.maxX - rect.minX) * layout.scale, (rect.maxY - rect.minY) * layout.scale);
+      ctx.strokeRect(
+        px(rect.minX),
+        py(rect.maxY),
+        (rect.maxX - rect.minX) * layout.scale,
+        (rect.maxY - rect.minY) * layout.scale,
+      );
       ctx.setLineDash([]);
     };
     strokeRect(bed, '#8a919c', []);
@@ -265,7 +277,11 @@ export function Heatmap2D({
             ctx.textAlign = i === 0 ? 'left' : i === probed.xCount - 1 ? 'right' : 'center';
             ctx.textBaseline = firstRow ? 'bottom' : 'top';
             ctx.fillStyle = '#111';
-            ctx.fillText(probed.values[j][i].toFixed(3), x + (i === 0 ? 2 : i === probed.xCount - 1 ? -2 : 0), firstRow ? y - 4 : y + 4);
+            ctx.fillText(
+              probed.values[j][i].toFixed(3),
+              x + (i === 0 ? 2 : i === probed.xCount - 1 ? -2 : 0),
+              firstRow ? y - 4 : y + 4,
+            );
           }
         }
       }
@@ -276,11 +292,13 @@ export function Heatmap2D({
     const step = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY) > 400 ? 100 : 50;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step) ctx.fillText(String(x), px(x), py(extent.minY) + 6);
+    for (let x = Math.ceil(bed.minX / step) * step; x <= bed.maxX; x += step)
+      ctx.fillText(String(x), px(x), py(extent.minY) + 6);
     ctx.fillText('X (mm)', px((bed.minX + bed.maxX) / 2), py(extent.minY) + 24);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step) ctx.fillText(String(y), px(extent.minX) - 6, py(y));
+    for (let y = Math.ceil(bed.minY / step) * step; y <= bed.maxY; y += step)
+      ctx.fillText(String(y), px(extent.minX) - 6, py(y));
     ctx.save();
     ctx.translate(px(extent.minX) - 40, py((bed.minY + bed.maxY) / 2));
     ctx.rotate(-Math.PI / 2);
@@ -347,7 +365,10 @@ export function Heatmap2D({
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
         ctx.fillStyle = TILT_COLOUR;
-        for (const [sign, text] of [[1, '+'], [-1, '−']] as const) {
+        for (const [sign, text] of [
+          [1, '+'],
+          [-1, '−'],
+        ] as const) {
           const [tx, ty] = [mx + nx * TILT_SIDE_PX * sign, my + ny * TILT_SIDE_PX * sign];
           ctx.strokeText(text, tx, ty);
           ctx.fillText(text, tx, ty);
@@ -393,7 +414,12 @@ export function Heatmap2D({
       }
       ctx.save();
       ctx.beginPath();
-      ctx.rect(px(surface.minX), py(surface.maxY), (surface.maxX - surface.minX) * layout.scale, (surface.maxY - surface.minY) * layout.scale);
+      ctx.rect(
+        px(surface.minX),
+        py(surface.maxY),
+        (surface.maxX - surface.minX) * layout.scale,
+        (surface.maxY - surface.minY) * layout.scale,
+      );
       ctx.clip();
       ctx.fillStyle = gradient;
       ctx.beginPath();

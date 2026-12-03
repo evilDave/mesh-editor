@@ -14,7 +14,11 @@ interface Props {
   paused: BrushPause | null;
 }
 
-const CLEAR_LABELS: Record<EditScope, string> = { all: 'Clear all edits', extended: 'Clear extended edits', measured: 'Clear measured edits' };
+const CLEAR_LABELS: Record<EditScope, string> = {
+  all: 'Clear all edits',
+  extended: 'Clear extended edits',
+  measured: 'Clear measured edits',
+};
 
 const PAUSE_NOTES: Record<BrushPause, { note: string; detail: string }> = {
   comparing: {
@@ -28,7 +32,13 @@ const MODIFIER = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navi
 const BRUSH_HELP =
   'While the brush shows, hold the left button to push the mesh down or the right button to pull it up. Holding Ctrl (⌘ on macOS) swaps them, even mid-stroke. The brush works as soon as its edge touches the mesh and keeps going until released. Drag where no brush shows to orbit.';
 
-function ClearEditsButton({ counts, onClear }: { counts: Record<EditScope, number>; onClear: (scope: EditScope) => void }) {
+function ClearEditsButton({
+  counts,
+  onClear,
+}: {
+  counts: Record<EditScope, number>;
+  onClear: (scope: EditScope) => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -47,16 +57,33 @@ function ClearEditsButton({ counts, onClear }: { counts: Record<EditScope, numbe
 
   return (
     <div className="split-button" ref={ref}>
-      <button type="button" disabled={none} title="Returns every edited point to its measured or added value" onClick={() => clear('all')}>
+      <button
+        type="button"
+        disabled={none}
+        title="Returns every edited point to its measured or added value"
+        onClick={() => clear('all')}
+      >
         Clear edits
       </button>
-      <button type="button" className="split-toggle" disabled={none} aria-label="Choose which edits to clear" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="split-toggle"
+        disabled={none}
+        aria-label="Choose which edits to clear"
+        onClick={() => setOpen(!open)}
+      >
         ▾
       </button>
       {open && (
         <div className="menu" role="menu">
           {(Object.keys(CLEAR_LABELS) as EditScope[]).map((scope) => (
-            <button key={scope} type="button" role="menuitem" disabled={counts[scope] === 0} onClick={() => clear(scope)}>
+            <button
+              key={scope}
+              type="button"
+              role="menuitem"
+              disabled={counts[scope] === 0}
+              onClick={() => clear(scope)}
+            >
               {CLEAR_LABELS[scope]} ({counts[scope]})
             </button>
           ))}

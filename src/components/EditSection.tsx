@@ -18,7 +18,9 @@ export function EditSection({ step, title, summary, open, onToggle, children }: 
         <span className="step">{step}</span>
         <span className="edit-section-name">{title}</span>
         <span className="edit-section-summary">{summary}</span>
-        <span className="edit-section-chevron" aria-hidden>{open ? '▾' : '▸'}</span>
+        <span className="edit-section-chevron" aria-hidden>
+          {open ? '▾' : '▸'}
+        </span>
       </button>
       {open && <div className="edit-section-body">{children}</div>}
     </section>

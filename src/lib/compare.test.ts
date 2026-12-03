@@ -2,17 +2,36 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseKlipperConfig } from './klipperConfig';
 import { interpolatedGrid, probedGrid, type MeshGrid } from './interpolate';
-import { averageAt, averageMeshes, compareMeshes, deviationFrom, makeLatest, overlapArea, probedAgainst, sampleGrid, setAveraging, toggleMulti, toggleRole } from './compare';
+import {
+  averageAt,
+  averageMeshes,
+  compareMeshes,
+  deviationFrom,
+  makeLatest,
+  overlapArea,
+  probedAgainst,
+  sampleGrid,
+  setAveraging,
+  toggleMulti,
+  toggleRole,
+} from './compare';
 
 const sample = readFileSync(new URL('./__fixtures__/printer.cfg', import.meta.url), 'utf8');
 
-const plane = (rect: { minX: number; maxX: number; minY: number; maxY: number }, count: number, z: (x: number, y: number) => number): MeshGrid => ({
+const plane = (
+  rect: { minX: number; maxX: number; minY: number; maxY: number },
+  count: number,
+  z: (x: number, y: number) => number,
+): MeshGrid => ({
   ...rect,
   xCount: count,
   yCount: count,
   values: Array.from({ length: count }, (_, j) =>
     Array.from({ length: count }, (_, i) =>
-      z(rect.minX + ((rect.maxX - rect.minX) * i) / (count - 1), rect.minY + ((rect.maxY - rect.minY) * j) / (count - 1)),
+      z(
+        rect.minX + ((rect.maxX - rect.minX) * i) / (count - 1),
+        rect.minY + ((rect.maxY - rect.minY) * j) / (count - 1),
+      ),
     ),
   ),
 });
@@ -34,7 +53,11 @@ describe('toggleMulti', () => {
   const pair = { roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false };
 
   it('starts averaging when a third mesh joins an A/B pair', () => {
-    expect(toggleMulti(pair, 'm3')).toEqual({ roles: { a: null, b: null }, multi: ['m1', 'm2', 'm3'], averaging: true });
+    expect(toggleMulti(pair, 'm3')).toEqual({
+      roles: { a: null, b: null },
+      multi: ['m1', 'm2', 'm3'],
+      averaging: true,
+    });
   });
 
   it('adds and removes meshes while averaging', () => {
@@ -70,7 +93,10 @@ describe('makeLatest', () => {
 
 describe('setAveraging', () => {
   it('averages whichever of A and B are chosen, A first', () => {
-    expect(setAveraging({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m1', 'm2']);
+    expect(setAveraging({ roles: { a: 'm1', b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual([
+      'm1',
+      'm2',
+    ]);
     expect(setAveraging({ roles: { a: null, b: 'm2' }, multi: [], averaging: false }, true).multi).toEqual(['m2']);
   });
 
@@ -87,7 +113,9 @@ describe('averageMeshes', () => {
     const average = averageMeshes(meshes);
     expect(average.xCount).toBe(5);
     expect(average.values[2][4]).toBeCloseTo(0.1 + 0.03, 10);
-    deviationFrom(meshes[2], average).values.flat().forEach((d) => expect(d).toBeCloseTo(0.03, 10));
+    deviationFrom(meshes[2], average)
+      .values.flat()
+      .forEach((d) => expect(d).toBeCloseTo(0.03, 10));
   });
 
   it('covers the union, averaging only the meshes present at each point', () => {

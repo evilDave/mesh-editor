@@ -42,10 +42,18 @@ export function DisplayOptions({
       </header>
 
       <div className="segmented">
-        <button type="button" className={options.surface === 'mesh' ? 'active' : ''} onClick={() => set('surface', 'mesh')}>
+        <button
+          type="button"
+          className={options.surface === 'mesh' ? 'active' : ''}
+          onClick={() => set('surface', 'mesh')}
+        >
           Mesh
         </button>
-        <button type="button" className={options.surface === 'probed' ? 'active' : ''} onClick={() => set('surface', 'probed')}>
+        <button
+          type="button"
+          className={options.surface === 'probed' ? 'active' : ''}
+          onClick={() => set('surface', 'probed')}
+        >
           Probed
         </button>
       </div>

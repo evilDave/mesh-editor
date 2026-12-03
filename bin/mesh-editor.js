@@ -64,7 +64,9 @@ if (values.port !== undefined) {
 }
 
 if (!existsSync(path.join(distDir, 'index.html'))) {
-  console.error(`mesh-editor: built app not found in ${distDir}\nRun "npm run build" in the mesh-editor directory first.`);
+  console.error(
+    `mesh-editor: built app not found in ${distDir}\nRun "npm run build" in the mesh-editor directory first.`,
+  );
   process.exit(1);
 }
 
@@ -121,7 +123,9 @@ function openBrowser(url) {
       : process.platform === 'win32'
         ? ['cmd', ['/c', 'start', '', url]]
         : ['xdg-open', [url]];
-  spawn(command, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  spawn(command, args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
 }
 
 function listen(port, attemptsLeft) {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXTENSION, FLAT_EXTENSION, extendLine, extrapolateRegion, sanitiseExtension, type ExtensionSettings } from './extrapolate';
+import {
+  DEFAULT_EXTENSION,
+  FLAT_EXTENSION,
+  extendLine,
+  extrapolateRegion,
+  sanitiseExtension,
+  type ExtensionSettings,
+} from './extrapolate';
 import { padGrid } from './expand';
 import { clearEdits, createEditable, editCounts, expandEditable, reextendEditable, revertToMeasured } from './editable';
 import type { BedMeshProfile } from './klipperConfig';
@@ -35,7 +42,12 @@ describe('extendLine', () => {
 
   it('fades to flat beyond the easing distance', () => {
     const line = inwards((x) => 0.002 * x, 4);
-    const values = extendLine(line, step, 6, settings({ method: 'slope', easing: 'fade', easeDistance: { fade: 30, exponential: 5 } }));
+    const values = extendLine(
+      line,
+      step,
+      6,
+      settings({ method: 'slope', easing: 'fade', easeDistance: { fade: 30, exponential: 5 } }),
+    );
     expect(values[0]).toBeGreaterThan(0);
     expect(values[0]).toBeLessThan(0.002 * step);
     expect(values[3]).toBeCloseTo(values[5], 12);
@@ -45,7 +57,12 @@ describe('extendLine', () => {
 
   it('halves the slope every easing distance when exponential', () => {
     const line = inwards((x) => 0.002 * x, 4);
-    const values = extendLine(line, step, 20, settings({ method: 'slope', easing: 'exponential', easeDistance: { fade: 25, exponential: 10 } }));
+    const values = extendLine(
+      line,
+      step,
+      20,
+      settings({ method: 'slope', easing: 'exponential', easeDistance: { fade: 25, exponential: 10 } }),
+    );
     expect(values[1] - values[0]).toBeCloseTo((values[0] - 0) / 2, 9);
     expect(values[19]).toBeLessThan((0.002 * 10) / Math.LN2);
   });
@@ -86,7 +103,11 @@ describe('extrapolateRegion', () => {
   });
 
   it('smooths curvature noise along an edge so neighbouring rows extend alike', () => {
-    const noisy = Array.from({ length: 8 }, (_, j) => [...Array.from({ length: 5 }, (_, i) => 0.001 * i * i + (i === 2 ? (j % 2 ? 0.02 : -0.02) : 0)), 0, 0]);
+    const noisy = Array.from({ length: 8 }, (_, j) => [
+      ...Array.from({ length: 5 }, (_, i) => 0.001 * i * i + (i === 2 ? (j % 2 ? 0.02 : -0.02) : 0)),
+      0,
+      0,
+    ]);
     const tall = { column: 0, row: 0, xCount: 5, yCount: 8 };
     const spread = (smoothing: number) => {
       const last = extrapolateRegion(noisy, tall, { dx: 1, dy: 1 }, { ...curvature, smoothing }).map((row) => row[6]);
@@ -118,8 +139,18 @@ describe('sanitiseExtension', () => {
 
 describe('extending an editable mesh', () => {
   const profile: BedMeshProfile = {
-    name: 'tilt', version: 1, minX: 10, maxX: 40, minY: 10, maxY: 30, xCount: 4, yCount: 3, xPps: 2, yPps: 2,
-    algo: 'bicubic', tension: 0.2,
+    name: 'tilt',
+    version: 1,
+    minX: 10,
+    maxX: 40,
+    minY: 10,
+    maxY: 30,
+    xCount: 4,
+    yCount: 3,
+    xPps: 2,
+    yPps: 2,
+    algo: 'bicubic',
+    tension: 0.2,
     points: Array.from({ length: 3 }, (_, j) => Array.from({ length: 4 }, (_, i) => 0.01 * i + 0.02 * j)),
   };
   const added = { left: 1, right: 1, front: 1, back: 0 };
@@ -133,7 +164,15 @@ describe('extending an editable mesh', () => {
     expect(editCounts(expanded)).toEqual({ all: 0, extended: 0, measured: 0 });
   });
 
-  const touched = { ...expanded, profile: { ...expanded.profile, points: expanded.profile.points.map((row, j) => row.map((z, i) => (j === 0 && i === 0) || (j === 1 && i === 1) ? z + 0.5 : z)) } };
+  const touched = {
+    ...expanded,
+    profile: {
+      ...expanded.profile,
+      points: expanded.profile.points.map((row, j) =>
+        row.map((z, i) => ((j === 0 && i === 0) || (j === 1 && i === 1) ? z + 0.5 : z)),
+      ),
+    },
+  };
 
   it('keeps or overwrites edited added points when filling again', () => {
     expect(editCounts(touched)).toEqual({ all: 2, extended: 1, measured: 1 });

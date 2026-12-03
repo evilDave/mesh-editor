@@ -193,7 +193,17 @@ function createSpotMaterial() {
 }
 
 /** Without a tint the surface is coloured by height; with one it is drawn as a translucent ghost that ignores the pointer */
-function Surface({ grid, zScale, colourRange, wireframe, onHover, tint, highlighted = false, meshRef, spot }: {
+function Surface({
+  grid,
+  zScale,
+  colourRange,
+  wireframe,
+  onHover,
+  tint,
+  highlighted = false,
+  meshRef,
+  spot,
+}: {
   grid: MeshGrid;
   zScale: number;
   colourRange?: ColourRange;
@@ -310,7 +320,14 @@ function bedLocator(canvas: HTMLCanvasElement, camera: THREE.Camera) {
   const ndc = new THREE.Vector2();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const target = new THREE.Vector3();
-  return (clientX: number, clientY: number, surface: THREE.Mesh | null, grid: MeshGrid, zScale: number, shift: number): BrushPoint | null => {
+  return (
+    clientX: number,
+    clientY: number,
+    surface: THREE.Mesh | null,
+    grid: MeshGrid,
+    zScale: number,
+    shift: number,
+  ): BrushPoint | null => {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -330,7 +347,15 @@ function bedLocator(canvas: HTMLCanvasElement, camera: THREE.Camera) {
  * Follows the pointer over the whole canvas rather than just the surface, so the brush engages with only its edge over
  * the mesh, and a held stroke keeps tracking off the mesh and outside the canvas until the button is released
  */
-function BrushController({ grid, zScale, heightShift, brush, spot, surfaceRef, onEngagedChange }: {
+function BrushController({
+  grid,
+  zScale,
+  heightShift,
+  brush,
+  spot,
+  surfaceRef,
+  onEngagedChange,
+}: {
   grid: MeshGrid;
   zScale: number;
   heightShift: number;
@@ -449,7 +474,13 @@ function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; 
       end[1] - TILT_ARROW_MM * Math.sin(angle + turn),
       end[2],
     ];
-    return { across: across && tiltPath(grid, across, zScale), path, arrow: [wing(0.45), end, wing(-0.45)], start: path[0], end };
+    return {
+      across: across && tiltPath(grid, across, zScale),
+      path,
+      arrow: [wing(0.45), end, wing(-0.45)],
+      start: path[0],
+      end,
+    };
   }, [line, tilt.area, grid, zScale]);
   const lever = tiltLever(tilt);
   // A label mounted before the canvas connects its events is moved to a new root and loses its contents
@@ -484,7 +515,10 @@ function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; 
       {lever && (
         <>
           <Line
-            points={[[lever.x, lever.y, lever.base * zScale], [lever.x, lever.y, (lever.base + lever.rise) * zScale]]}
+            points={[
+              [lever.x, lever.y, lever.base * zScale],
+              [lever.x, lever.y, (lever.base + lever.rise) * zScale],
+            ]}
             color={TILT_COLOUR}
             lineWidth={2}
             depthTest={false}
@@ -518,7 +552,15 @@ function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; 
 }
 
 /** Drags the line's ends, the line itself or the handle; Shift-dragging anywhere else draws a new line, and plain dragging orbits */
-function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggingChange, onCursorChange }: {
+function TiltController({
+  tilt,
+  grid,
+  zScale,
+  heightShift,
+  surfaceRef,
+  onDraggingChange,
+  onCursorChange,
+}: {
   tilt: SceneTilt;
   grid: MeshGrid;
   zScale: number;
@@ -537,7 +579,14 @@ function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggin
     const canvas = gl.domElement;
     const locator = bedLocator(canvas, camera);
     const projected = new THREE.Vector3();
-    let drag: { target: TiltTarget | 'draw'; from: Point; line: TiltLine; rise: number; clientY: number; mmPerPx: number } | null = null;
+    let drag: {
+      target: TiltTarget | 'draw';
+      from: Point;
+      line: TiltLine;
+      rise: number;
+      clientY: number;
+      mmPerPx: number;
+    } | null = null;
 
     const locate = (event: PointerEvent) => {
       const { grid: area, zScale: scale, heightShift: shift } = latest.current;
@@ -551,7 +600,8 @@ function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggin
     const parts = (rect: DOMRect) => {
       const { tilt: current, grid: area, zScale: scale, heightShift: shift } = latest.current;
       const { line } = current.settings;
-      const onSurface = (x: number, y: number) => toScreen(x, y, sampleGrid(area, x, y) * scale + shift + TILT_LIFT_MM, rect);
+      const onSurface = (x: number, y: number) =>
+        toScreen(x, y, sampleGrid(area, x, y) * scale + shift + TILT_LIFT_MM, rect);
       const lever = tiltLever(current);
       const top = lever && toScreen(lever.x, lever.y, (lever.base + lever.rise) * scale + shift, rect);
       const above = lever && toScreen(lever.x, lever.y, (lever.base + lever.rise + 0.1) * scale + shift, rect);
@@ -567,7 +617,15 @@ function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggin
     const targetAt = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       const at = parts(rect);
-      return { at, target: tiltTargetAt({ x: event.clientX - rect.left, y: event.clientY - rect.top }, at.start, at.end, at.handle) };
+      return {
+        at,
+        target: tiltTargetAt(
+          { x: event.clientX - rect.left, y: event.clientY - rect.top },
+          at.start,
+          at.end,
+          at.handle,
+        ),
+      };
     };
 
     // The orbit controls listen further up the tree, so stopping the press here keeps a drag from moving the camera
@@ -594,7 +652,8 @@ function TiltController({ tilt, grid, zScale, heightShift, surfaceRef, onDraggin
     const move = (event: PointerEvent) => {
       const current = latest.current.tilt;
       if (!drag) {
-        if (event.target === canvas) latest.current.onCursorChange(tiltCursor(targetAt(event).target, false, event.shiftKey));
+        if (event.target === canvas)
+          latest.current.onCursorChange(tiltCursor(targetAt(event).target, false, event.shiftKey));
         return;
       }
       if (drag.target === 'handle') {
@@ -643,7 +702,10 @@ function DiffLinks({ probed, zScale, range }: { probed: GridSet; zScale: number;
         const x = gridX(probed.diff, i);
         const y = gridY(probed.diff, j);
         points.push([x, y, probed.a.values[j][i] * zScale], [x, y, probed.b.values[j][i] * zScale]);
-        const colour = new THREE.Color().setRGB(...colourForValue(probed.diff.values[j][i], range), THREE.SRGBColorSpace);
+        const colour = new THREE.Color().setRGB(
+          ...colourForValue(probed.diff.values[j][i], range),
+          THREE.SRGBColorSpace,
+        );
         colours.push(colour, colour);
       }
     }
@@ -667,7 +729,12 @@ function GhostTag({ ghost, zScale }: { ghost: Ghost; zScale: number }) {
 
 function LatestTag({ grid, zScale }: { grid: MeshGrid; zScale: number }) {
   return (
-    <Html position={[grid.minX, grid.minY, grid.values[0][0] * zScale + TAG_LIFT_MM]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+    <Html
+      position={[grid.minX, grid.minY, grid.values[0][0] * zScale + TAG_LIFT_MM]}
+      center
+      zIndexRange={[10, 0]}
+      style={{ pointerEvents: 'none' }}
+    >
       <PlusTag latest />
     </Html>
   );
@@ -763,7 +830,13 @@ function ProbePoints({ grid, zScale, marks = null }: { grid: MeshGrid; zScale: n
           renderOrder={5}
         >
           <sphereGeometry args={[1.1, 12, 8]} />
-          <meshBasicMaterial color={POINT_TINT.ghost} transparent opacity={GHOST_POINT_OPACITY} depthTest={false} depthWrite={false} />
+          <meshBasicMaterial
+            color={POINT_TINT.ghost}
+            transparent
+            opacity={GHOST_POINT_OPACITY}
+            depthTest={false}
+            depthWrite={false}
+          />
         </instancedMesh>
       )}
       {addedCount > 0 && (
@@ -775,7 +848,13 @@ function ProbePoints({ grid, zScale, marks = null }: { grid: MeshGrid; zScale: n
           renderOrder={5}
         >
           <octahedronGeometry args={[1.7]} />
-          <meshBasicMaterial color={POINT_TINT.ghost} transparent opacity={GHOST_POINT_OPACITY} depthTest={false} depthWrite={false} />
+          <meshBasicMaterial
+            color={POINT_TINT.ghost}
+            transparent
+            opacity={GHOST_POINT_OPACITY}
+            depthTest={false}
+            depthWrite={false}
+          />
         </instancedMesh>
       )}
       {stems.length > 0 && (
@@ -803,7 +882,11 @@ function BedOverlay({ grid, bed, zScale }: { grid: MeshGrid; bed: Rect; zScale: 
     const lines: [number, number, number][] = [];
     const edges: [number, number, number][] = [];
     for (const line of bedOverlayLines(bed, grid)) {
-      const path = drapeLine(grid, line).map(([x, y, z]): [number, number, number] => [x, y, z * zScale + BED_OVERLAY_LIFT_MM]);
+      const path = drapeLine(grid, line).map(([x, y, z]): [number, number, number] => [
+        x,
+        y,
+        z * zScale + BED_OVERLAY_LIFT_MM,
+      ]);
       const target = line.edge ? edges : lines;
       for (let k = 1; k < path.length; k++) target.push(path[k - 1], path[k]);
     }
@@ -813,10 +896,24 @@ function BedOverlay({ grid, bed, zScale }: { grid: MeshGrid; bed: Rect; zScale: 
   return (
     <group>
       {lines.length > 0 && (
-        <Line points={lines} segments color={BED_OVERLAY_COLOUR} lineWidth={1} transparent opacity={BED_OVERLAY_OPACITY.grid} />
+        <Line
+          points={lines}
+          segments
+          color={BED_OVERLAY_COLOUR}
+          lineWidth={1}
+          transparent
+          opacity={BED_OVERLAY_OPACITY.grid}
+        />
       )}
       {edges.length > 0 && (
-        <Line points={edges} segments color={BED_OVERLAY_COLOUR} lineWidth={2.5} transparent opacity={BED_OVERLAY_OPACITY.edge} />
+        <Line
+          points={edges}
+          segments
+          color={BED_OVERLAY_COLOUR}
+          lineWidth={2.5}
+          transparent
+          opacity={BED_OVERLAY_OPACITY.edge}
+        />
       )}
     </group>
   );
@@ -865,7 +962,11 @@ function Bed({ bed, z }: { bed: Rect; z: number }) {
   );
 }
 
-function Label({ position, children, className = '' }: {
+function Label({
+  position,
+  children,
+  className = '',
+}: {
   position: [number, number, number];
   children: React.ReactNode;
   className?: string;
@@ -892,27 +993,51 @@ function Axes({ bed, baseZ, zAxes, zScale }: { bed: Rect; baseZ: number; zAxes: 
   return (
     <group>
       {niceTicks(bed.minX, bed.maxX, step).map((x) => (
-        <Label key={`x${x}`} position={[x, bed.minY - 8, baseZ]}>{x}</Label>
+        <Label key={`x${x}`} position={[x, bed.minY - 8, baseZ]}>
+          {x}
+        </Label>
       ))}
       {niceTicks(bed.minY, bed.maxY, step).map((y) => (
-        <Label key={`y${y}`} position={[bed.minX - 10, y, baseZ]}>{y}</Label>
+        <Label key={`y${y}`} position={[bed.minX - 10, y, baseZ]}>
+          {y}
+        </Label>
       ))}
-      <Label position={[(bed.minX + bed.maxX) / 2, bed.minY - 20, baseZ]} className="axis-title">X (mm)</Label>
-      <Label position={[bed.minX - 24, (bed.minY + bed.maxY) / 2, baseZ]} className="axis-title">Y (mm)</Label>
+      <Label position={[(bed.minX + bed.maxX) / 2, bed.minY - 20, baseZ]} className="axis-title">
+        X (mm)
+      </Label>
+      <Label position={[bed.minX - 24, (bed.minY + bed.maxY) / 2, baseZ]} className="axis-title">
+        Y (mm)
+      </Label>
 
       {zAxes.map(({ range, shift, title }, index) => {
         const zTicks = [range.min, 0, range.max].filter((v, i, all) => all.indexOf(v) === i);
         const bottom = index === 0 ? baseZ : range.min * zScale + shift;
         return (
           <group key={title}>
-            <Line points={[[zAxisX, zAxisY, bottom], [zAxisX, zAxisY, range.max * zScale + shift]]} color="#8a919c" lineWidth={1} />
+            <Line
+              points={[
+                [zAxisX, zAxisY, bottom],
+                [zAxisX, zAxisY, range.max * zScale + shift],
+              ]}
+              color="#8a919c"
+              lineWidth={1}
+            />
             {zTicks.map((z) => (
               <group key={`z${z}`}>
-                <Line points={[[zAxisX - 3, zAxisY, z * zScale + shift], [zAxisX, zAxisY, z * zScale + shift]]} color="#8a919c" lineWidth={1} />
+                <Line
+                  points={[
+                    [zAxisX - 3, zAxisY, z * zScale + shift],
+                    [zAxisX, zAxisY, z * zScale + shift],
+                  ]}
+                  color="#8a919c"
+                  lineWidth={1}
+                />
                 <Label position={[zAxisX - 18, zAxisY, z * zScale + shift]}>{z.toFixed(3)}</Label>
               </group>
             ))}
-            <Label position={[zAxisX, zAxisY, range.max * zScale + shift + AXIS_TITLE_LIFT_MM]} className="axis-title">{title}</Label>
+            <Label position={[zAxisX, zAxisY, range.max * zScale + shift + AXIS_TITLE_LIFT_MM]} className="axis-title">
+              {title}
+            </Label>
           </group>
         );
       })}
@@ -920,7 +1045,17 @@ function Axes({ bed, baseZ, zAxes, zScale }: { bed: Rect; baseZ: number; zAxes: 
   );
 }
 
-function FlatPlane({ area, z, colour = '#ffffff', opacity = 0.18 }: { area: Rect; z: number; colour?: string; opacity?: number }) {
+function FlatPlane({
+  area,
+  z,
+  colour = '#ffffff',
+  opacity = 0.18,
+}: {
+  area: Rect;
+  z: number;
+  colour?: string;
+  opacity?: number;
+}) {
   const width = area.maxX - area.minX;
   const depth = area.maxY - area.minY;
   return (
@@ -997,7 +1132,12 @@ export function MeshScene({
 
   return (
     <Canvas
-      camera={{ position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3], fov: 40, near: 1, far: size * 20 }}
+      camera={{
+        position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3],
+        fov: 40,
+        near: 1,
+        far: size * 20,
+      }}
       onPointerMissed={() => onHover(null)}
       onContextMenu={(event) => brush && event.preventDefault()}
       style={painting ? { cursor: 'crosshair' } : tilt && tiltCursorStyle ? { cursor: tiltCursorStyle } : undefined}
@@ -1008,11 +1148,25 @@ export function MeshScene({
 
       <Bed bed={bed} z={baseZ} />
       {options.showProbeArea && probeArea && (
-        <Line points={rectOutline(probeArea, baseZ + 0.1)} color="#f0a030" lineWidth={1.5} dashed dashSize={4} gapSize={3} />
+        <Line
+          points={rectOutline(probeArea, baseZ + 0.1)}
+          color="#f0a030"
+          lineWidth={1.5}
+          dashed
+          dashSize={4}
+          gapSize={3}
+        />
       )}
       {options.showMeshBounds && <Line points={rectOutline(meshArea, baseZ + 0.15)} color="#e8e8e8" lineWidth={1.5} />}
       {measuredArea && (
-        <Line points={rectOutline(measuredArea, baseZ + 0.2)} color={MEASURED_OUTLINE} lineWidth={1.5} dashed dashSize={3} gapSize={3} />
+        <Line
+          points={rectOutline(measuredArea, baseZ + 0.2)}
+          color={MEASURED_OUTLINE}
+          lineWidth={1.5}
+          dashed
+          dashSize={3}
+          gapSize={3}
+        />
       )}
 
       <group position={[0, 0, heightShift]}>
@@ -1030,7 +1184,9 @@ export function MeshScene({
         {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
         {original && <Surface grid={original} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />}
         {tilt && surface && <TiltOverlay tilt={tilt} grid={surface} zScale={zScale} />}
-        {options.showFlat && <FlatPlane area={meshArea} z={flatZ * zScale} colour={FLAT_PLANE_COLOUR} opacity={FLAT_PLANE_OPACITY} />}
+        {options.showFlat && (
+          <FlatPlane area={meshArea} z={flatZ * zScale} colour={FLAT_PLANE_COLOUR} opacity={FLAT_PLANE_OPACITY} />
+        )}
         {options.showFlat && flatMark && (
           <mesh position={[flatMark.x, flatMark.y, flatZ * zScale]} renderOrder={TILT_RENDER_ORDER}>
             <sphereGeometry args={[FLAT_MARK_RADIUS_MM, 16, 12]} />
@@ -1066,16 +1222,30 @@ export function MeshScene({
       </group>
 
       {comparison && diffRange && (
-        <Surface grid={comparison.surface.diff} zScale={zScale} colourRange={diffRange} wireframe={options.wireframe} onHover={onHover} />
+        <Surface
+          grid={comparison.surface.diff}
+          zScale={zScale}
+          colourRange={diffRange}
+          wireframe={options.wireframe}
+          onHover={onHover}
+        />
       )}
       {!stacked && average && (
         <>
-          <Surface grid={average.surface} zScale={zScale} colourRange={average.colourRange} wireframe={options.wireframe} onHover={onHover} />
+          <Surface
+            grid={average.surface}
+            zScale={zScale}
+            colourRange={average.colourRange}
+            wireframe={options.wireframe}
+            onHover={onHover}
+          />
           {options.showProbePoints && <ProbePoints grid={average.probed} zScale={zScale} />}
           {options.showEquality && <FlatPlane area={average.surface} z={0} colour={EQUALITY_COLOUR} />}
         </>
       )}
-      {options.showEquality && stacked && comparison && <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />}
+      {options.showEquality && stacked && comparison && (
+        <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />
+      )}
 
       {options.showBedOverlay && editing && overlayGrid && (
         <group position={[0, 0, overlayShift]}>

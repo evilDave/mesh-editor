@@ -2,7 +2,13 @@ import { gridX, gridY, type MeshGrid } from './interpolate';
 import type { BedMeshProfile, MachineInfo, Rect } from './klipperConfig';
 import type { LoadedFile, MeshEntry, ResolvedMachine } from './library';
 import { expandProfile, padGrid, tidy, type MeshExpansion } from './expand';
-import { DEFAULT_EXTENSION, FLAT_EXTENSION, extrapolateRegion, sanitiseExtension, type ExtensionSettings } from './extrapolate';
+import {
+  DEFAULT_EXTENSION,
+  FLAT_EXTENSION,
+  extrapolateRegion,
+  sanitiseExtension,
+  type ExtensionSettings,
+} from './extrapolate';
 import { DEFAULT_TILT, sanitiseTilt, tiltGrid, type TiltSettings } from './tilt';
 
 /** Where the probed points sit within the grid; anything outside was added by expanding the mesh */
@@ -76,11 +82,20 @@ export function uniqueName(base: string, taken: string[]): string {
 
 /** Falls back to other loaded files rather than freezing a bed guessed from the mesh bounds */
 export function machineFrom(resolved: ResolvedMachine): MachineInfo {
-  return { bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed, probe: resolved.probe, home: resolved.home };
+  return {
+    bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed,
+    probe: resolved.probe,
+    home: resolved.home,
+  };
 }
 
 const copyGrid = (grid: number[][]) => grid.map((row) => [...row]);
-const fullRegion = (profile: BedMeshProfile): MeasuredRegion => ({ column: 0, row: 0, xCount: profile.xCount, yCount: profile.yCount });
+const fullRegion = (profile: BedMeshProfile): MeasuredRegion => ({
+  column: 0,
+  row: 0,
+  xCount: profile.xCount,
+  yCount: profile.yCount,
+});
 
 /** Tracking is carried over when duplicating an editable mesh; otherwise every point counts as measured and unedited */
 export function createEditable(
@@ -159,7 +174,13 @@ export function retiltEditable(mesh: EditableMesh, tilt: TiltSettings): Editable
   const shift = (values: number[][]) => values.map((row, j) => row.map((z, i) => z - before[j][i] + after[j][i]));
   const points = shift(mesh.profile.points);
   const baseline = shift(mesh.baseline);
-  const tilted: EditableMesh = { ...mesh, profile: { ...mesh.profile, points }, baseline, tilt, modifiedAt: Date.now() };
+  const tilted: EditableMesh = {
+    ...mesh,
+    profile: { ...mesh.profile, points },
+    baseline,
+    tilt,
+    modifiedAt: Date.now(),
+  };
   if (!isExpanded(mesh)) return tilted;
   const marks = pointMarks(mesh);
   const extended = extrapolateRegion(points, mesh.measured, spacingOf(mesh.profile), mesh.extension);
@@ -186,9 +207,9 @@ export function originalProfile(mesh: EditableMesh): BedMeshProfile {
   const { column, row, xCount, yCount } = mesh.measured;
   return {
     ...mesh.profile,
-    points: mesh.baseline.slice(row, row + yCount).map((values, j) =>
-      values.slice(column, column + xCount).map((z, i) => z - tilt[row + j][column + i]),
-    ),
+    points: mesh.baseline
+      .slice(row, row + yCount)
+      .map((values, j) => values.slice(column, column + xCount).map((z, i) => z - tilt[row + j][column + i])),
     xCount,
     yCount,
     minX: tidy(gridX(grid, column)),
@@ -223,7 +244,9 @@ export function revertToMeasured(mesh: EditableMesh): EditableMesh {
 }
 
 export function editCounts(mesh: EditableMesh): Record<EditScope, number> {
-  const marks = pointMarks(mesh).flat().filter((m) => m.edited);
+  const marks = pointMarks(mesh)
+    .flat()
+    .filter((m) => m.edited);
   const extended = marks.filter((m) => m.added).length;
   return { all: marks.length, extended, measured: marks.length - extended };
 }
@@ -329,7 +352,9 @@ export function stepHistory<T>(history: EditHistory<T>, current: T, direction: '
   const points = from[from.length - 1];
   const rest = from.slice(0, -1);
   const next: EditHistory<T> =
-    direction === 'undo' ? { undo: rest, redo: [...history.redo, current] } : { undo: [...history.undo, current], redo: rest };
+    direction === 'undo'
+      ? { undo: rest, redo: [...history.redo, current] }
+      : { undo: [...history.undo, current], redo: rest };
   return { history: next, points };
 }
 

@@ -65,7 +65,16 @@ import {
 } from './lib/editable';
 import { planExpansion } from './lib/expand';
 import { describeExtension, type ExtensionSettings } from './lib/extrapolate';
-import { TILT_DIGITS, amountIn, describeTilt, fitTilt, tiltHandle, tiltSlope, withRise, type TiltSettings } from './lib/tilt';
+import {
+  TILT_DIGITS,
+  amountIn,
+  describeTilt,
+  fitTilt,
+  tiltHandle,
+  tiltSlope,
+  withRise,
+  type TiltSettings,
+} from './lib/tilt';
 import type { ExtensionChoice } from './components/ExtensionControls';
 import { useAirbrush, usePullModifier } from './useAirbrush';
 import { MeshLibrary } from './components/MeshLibrary';
@@ -78,7 +87,14 @@ import { DataTable } from './components/DataTable';
 import { DisplayOptions } from './components/DisplayOptions';
 import { MeshInfo } from './components/MeshInfo';
 import { ComparisonInfo, MultiComparisonInfo } from './components/ComparisonInfo';
-import { MeshScene, type AverageMesh, type Ghost, type MultiGhost, type SceneBrush, type SceneTilt } from './components/MeshScene';
+import {
+  MeshScene,
+  type AverageMesh,
+  type Ghost,
+  type MultiGhost,
+  type SceneBrush,
+  type SceneTilt,
+} from './components/MeshScene';
 import { Heatmap2D } from './components/Heatmap2D';
 import { ColourLegend } from './components/ColourLegend';
 import { PlusTag, RoleTag } from './components/RoleTag';
@@ -93,7 +109,9 @@ interface ServedFile {
 
 async function readBrowserFiles(list: File[]): Promise<LoadedFile[]> {
   return Promise.all(
-    list.map(async (file) => createLoadedFile({ name: file.name, lastModified: file.lastModified, content: await file.text() })),
+    list.map(async (file) =>
+      createLoadedFile({ name: file.name, lastModified: file.lastModified, content: await file.text() }),
+    ),
   );
 }
 
@@ -205,7 +223,9 @@ export function App() {
     setSelectedKey(
       (previous) =>
         previous ??
-        (hasRoles(rolesRef.current) || multiRef.current.length ? null : loaded.map(preferredMesh).find(Boolean) ?? null),
+        (hasRoles(rolesRef.current) || multiRef.current.length
+          ? null
+          : (loaded.map(preferredMesh).find(Boolean) ?? null)),
     );
   }, []);
 
@@ -270,7 +290,7 @@ export function App() {
         if (cancelled || !body.files?.length) return;
         addFiles(body.files.map((file) => createLoadedFile(file)));
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -279,13 +299,16 @@ export function App() {
   const removeFiles = (fileIds: string[]) => {
     const remaining = files.filter((f) => !fileIds.includes(f.id));
     const ownedByFile = (key: string | null) => fileIds.some((fileId) => Boolean(key?.startsWith(`${fileId}::`)));
-    const remainingRoles: RoleKeys = { a: ownedByFile(roles.a) ? null : roles.a, b: ownedByFile(roles.b) ? null : roles.b };
+    const remainingRoles: RoleKeys = {
+      a: ownedByFile(roles.a) ? null : roles.a,
+      b: ownedByFile(roles.b) ? null : roles.b,
+    };
     const remainingMulti = multi.filter((key) => !ownedByFile(key));
     setFiles(remaining);
     applySelection({ roles: remainingRoles, multi: remainingMulti, averaging });
     if (ownedByFile(selectedKey)) {
       setSelectedKey(
-        hasRoles(remainingRoles) || remainingMulti.length ? null : remaining.map(preferredMesh).find(Boolean) ?? null,
+        hasRoles(remainingRoles) || remainingMulti.length ? null : (remaining.map(preferredMesh).find(Boolean) ?? null),
       );
     }
   };
@@ -324,7 +347,11 @@ export function App() {
   const average: AverageMesh | null = useMemo(
     () =>
       averaged && averageStats
-        ? { ...averaged, colourRange: colourRangeFor(averageStats, options.scaleGradient), zRange: zExtent([averaged.surface]) }
+        ? {
+            ...averaged,
+            colourRange: colourRangeFor(averageStats, options.scaleGradient),
+            zRange: zExtent([averaged.surface]),
+          }
         : null,
     [averaged, averageStats, options.scaleGradient],
   );
@@ -368,7 +395,10 @@ export function App() {
   const probeArea = machine?.probe ? probeReachableArea(machine.bed, machine.probe) : null;
 
   const comparison = useMemo(
-    () => (gridsA.surface && gridsB.surface && gridsA.probed ? compareMeshes(gridsA.surface, gridsB.surface, gridsA.probed) : null),
+    () =>
+      gridsA.surface && gridsB.surface && gridsA.probed
+        ? compareMeshes(gridsA.surface, gridsB.surface, gridsA.probed)
+        : null,
     [gridsA.surface, gridsB.surface, gridsA.probed],
   );
   const diffStats = useMemo(() => (comparison ? computeStats(comparison.surface.diff) : null), [comparison]);
@@ -393,14 +423,16 @@ export function App() {
   // In 2D a comparison replaces the height map with the difference map, and averaging with the average's height map
   const showDiffMap = options.view === '2d' && Boolean(comparison && diffRange);
   const showAverageMap = options.view === '2d' && Boolean(average);
-  const heightSurface = options.view === '3d' ? (entry ? selected.surface : null) : showDiffMap || showAverageMap ? null : surface;
+  const heightSurface =
+    options.view === '3d' ? (entry ? selected.surface : null) : showDiffMap || showAverageMap ? null : surface;
   const readout = hover && {
     z: heightSurface ? nearestPointZ(heightSurface, hover.x, hover.y) : null,
     compared: comparison ? comparisonAt(comparison, hover.x, hover.y) : null,
     averaged: average ? averageAt(average.surface, gridsLatest.surface, hover.x, hover.y) : null,
   };
 
-  const shownEditable = entry && isEditableKey(entry.key) ? editables.find((m) => editableKey(m.id) === entry.key) ?? null : null;
+  const shownEditable =
+    entry && isEditableKey(entry.key) ? (editables.find((m) => editableKey(m.id) === entry.key) ?? null) : null;
   // Brushing needs the editable mesh on its own, with nothing compared against it
   const editingMesh = comparing ? null : shownEditable;
   const editingHistory = (editingMesh && histories[editingMesh.id]) || EMPTY_HISTORY;
@@ -410,7 +442,11 @@ export function App() {
     setEditables((previous) => previous.map((mesh) => (mesh.id === id ? change(mesh) : mesh)));
 
   const setPoints = (id: string, points: (mesh: EditableMesh) => number[][]) =>
-    updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, points: points(mesh) }, modifiedAt: Date.now() }));
+    updateEditable(id, (mesh) => ({
+      ...mesh,
+      profile: { ...mesh.profile, points: points(mesh) },
+      modifiedAt: Date.now(),
+    }));
 
   const startStroke = () => {
     strokeRef.current = { recorded: false };
@@ -426,7 +462,10 @@ export function App() {
     if (stroke && !stroke.recorded) {
       stroke.recorded = true;
       const before = snapshotOf(target);
-      setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, before) }));
+      setHistories((previous) => ({
+        ...previous,
+        [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, before),
+      }));
     }
     setPoints(target.id, (mesh) => applyBrush(mesh.profile, x, y, amount, brushSettings));
   };
@@ -471,7 +510,13 @@ export function App() {
   }, []);
 
   const addEditable = (profile: BedMeshProfile, origin: string, machineInfo: MachineInfo, tracking?: MeshTracking) => {
-    const mesh = createEditable(profile, origin, machineInfo, editables.map((m) => m.profile.name), tracking);
+    const mesh = createEditable(
+      profile,
+      origin,
+      machineInfo,
+      editables.map((m) => m.profile.name),
+      tracking,
+    );
     setEditables((previous) => [...previous, mesh]);
     applySelection({ roles: { a: null, b: null }, multi: [], averaging });
     setSelectedKey(editableKey(mesh.id));
@@ -480,7 +525,12 @@ export function App() {
   const makeEntryEditable = () => {
     if (!entry) return;
     if (shownEditable) {
-      addEditable(shownEditable.profile, `editable mesh “${shownEditable.profile.name}”`, shownEditable.machine, shownEditable);
+      addEditable(
+        shownEditable.profile,
+        `editable mesh “${shownEditable.profile.name}”`,
+        shownEditable.machine,
+        shownEditable,
+      );
       return;
     }
     addEditable(entry.profile, `${entry.profile.name} · ${entry.file.name}`, machineFrom(resolveMachine(entry, files)));
@@ -499,7 +549,10 @@ export function App() {
   // A bed guessed from the mesh's own bounds would make expansion a no-op
   const expansionBed = shownEditable && machine && machine.bedSource !== 'mesh bounds' ? machine.bed : null;
   const expansion = shownEditable
-    ? { added: expansionBed ? planExpansion(shownEditable.profile, expansionBed) : null, bedKnown: Boolean(expansionBed) }
+    ? {
+        added: expansionBed ? planExpansion(shownEditable.profile, expansionBed) : null,
+        bedKnown: Boolean(expansionBed),
+      }
     : null;
 
   const expandShown = (id: string, switchToBicubic: boolean) => {
@@ -515,7 +568,10 @@ export function App() {
     const now = Date.now();
     const last = settingsEditRef.current;
     if (!last || last.id !== target.id || last.kind !== kind || now - last.at > SETTINGS_UNDO_GAP_MS) {
-      setHistories((previous) => ({ ...previous, [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)) }));
+      setHistories((previous) => ({
+        ...previous,
+        [target.id]: recordEdit(previous[target.id] ?? EMPTY_HISTORY, snapshotOf(target)),
+      }));
     }
     settingsEditRef.current = { id: target.id, kind, at: now };
   };
@@ -608,21 +664,21 @@ export function App() {
   const sceneTilt: SceneTilt | null =
     tiltActive && editingMesh && machine && tiltGhost && surface
       ? {
-        settings: editingMesh.tilt,
-        bed: machine.bed,
-        area: {
-          minX: Math.min(machine.bed.minX, surface.minX),
-          maxX: Math.max(machine.bed.maxX, surface.maxX),
-          minY: Math.min(machine.bed.minY, surface.minY),
-          maxY: Math.max(machine.bed.maxY, surface.maxY),
-        },
-        ghost: tiltGhost,
-        onLine: (line) => changeTilt(editingMesh.id, { ...editingMesh.tilt, preset: 'custom', line }),
-        onRise: (rise) => {
-          const handle = tiltHandle(editingMesh.tilt.line, machine.bed);
-          if (handle) changeTilt(editingMesh.id, withRise(editingMesh.tilt, rise, handle));
-        },
-      }
+          settings: editingMesh.tilt,
+          bed: machine.bed,
+          area: {
+            minX: Math.min(machine.bed.minX, surface.minX),
+            maxX: Math.max(machine.bed.maxX, surface.maxX),
+            minY: Math.min(machine.bed.minY, surface.minY),
+            maxY: Math.max(machine.bed.maxY, surface.maxY),
+          },
+          ghost: tiltGhost,
+          onLine: (line) => changeTilt(editingMesh.id, { ...editingMesh.tilt, preset: 'custom', line }),
+          onRise: (rise) => {
+            const handle = tiltHandle(editingMesh.tilt.line, machine.bed);
+            if (handle) changeTilt(editingMesh.id, withRise(editingMesh.tilt, rise, handle));
+          },
+        }
       : null;
 
   const renameEditable = (id: string, name: string) =>
@@ -692,7 +748,11 @@ export function App() {
                   onToggle={() => toggleSection('tilt')}
                 >
                   <TiltPanel
-                    settings={!shownEditable.tilt.enabled && machine ? fitTilt(shownEditable.tilt, machine.bed) : shownEditable.tilt}
+                    settings={
+                      !shownEditable.tilt.enabled && machine
+                        ? fitTilt(shownEditable.tilt, machine.bed)
+                        : shownEditable.tilt
+                    }
                     onChange={(settings) => changeTilt(shownEditable.id, settings)}
                     canAdjust={isEditing}
                   />
@@ -700,7 +760,11 @@ export function App() {
                 <EditSection
                   step={2}
                   title="Extend"
-                  summary={isExpanded(shownEditable) ? `${shownEditable.profile.xCount}×${shownEditable.profile.yCount}` : 'not expanded'}
+                  summary={
+                    isExpanded(shownEditable)
+                      ? `${shownEditable.profile.xCount}×${shownEditable.profile.yCount}`
+                      : 'not expanded'
+                  }
                   open={editSection === 'extend'}
                   onToggle={() => toggleSection('extend')}
                 >
@@ -733,7 +797,9 @@ export function App() {
                   />
                 </EditSection>
               </div>
-              {ready && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} embedded />}
+              {ready && (
+                <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} embedded />
+              )}
             </>
           )}
         </EditableMeshes>
@@ -748,27 +814,48 @@ export function App() {
         />
         {hasRoles(roles) && <ComparisonInfo a={aEntry} b={bEntry} comparison={comparison} stats={diffStats} />}
         {multi.length > 0 && (
-          <MultiComparisonInfo entries={multiEntries} deviations={deviations} area={averaged?.surface ?? null} partial={partial} />
+          <MultiComparisonInfo
+            entries={multiEntries}
+            deviations={deviations}
+            area={averaged?.surface ?? null}
+            partial={partial}
+          />
         )}
-        {ready && !shownEditable && <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />}
+        {ready && !shownEditable && (
+          <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />
+        )}
       </aside>
 
       <main className="viewport">
         <div className="toolbar">
           <div className="segmented">
-            <button type="button" className={options.view === '3d' ? 'active' : ''} onClick={() => setOptions({ ...options, view: '3d' })}>
+            <button
+              type="button"
+              className={options.view === '3d' ? 'active' : ''}
+              onClick={() => setOptions({ ...options, view: '3d' })}
+            >
               3D
             </button>
-            <button type="button" className={options.view === '2d' ? 'active' : ''} onClick={() => setOptions({ ...options, view: '2d' })}>
+            <button
+              type="button"
+              className={options.view === '2d' ? 'active' : ''}
+              onClick={() => setOptions({ ...options, view: '2d' })}
+            >
               2D
             </button>
           </div>
-          <button type="button" disabled={options.view !== '3d'} onClick={() => setViewResets((n) => n + 1)}>Reset view</button>
+          <button type="button" disabled={options.view !== '3d'} onClick={() => setViewResets((n) => n + 1)}>
+            Reset view
+          </button>
           <button type="button" disabled={!entry || comparing} onClick={makeEntryEditable}>
             {shownEditable ? 'Duplicate' : 'Make editable'}
           </button>
-          <button type="button" disabled={!average} onClick={makeAverageEditable}>Make average editable</button>
-          <button type="button" disabled={!shownEditable} onClick={() => setShowDataTable(true)}>Data table</button>
+          <button type="button" disabled={!average} onClick={makeAverageEditable}>
+            Make average editable
+          </button>
+          <button type="button" disabled={!shownEditable} onClick={() => setShowDataTable(true)}>
+            Data table
+          </button>
           {entry && (
             <span className="toolbar-title">
               {entry.profile.name} <span className="note">· {entry.file.name}</span>
@@ -779,7 +866,9 @@ export function App() {
         {error && (
           <div className="error" role="alert">
             {error}
-            <button type="button" className="icon-button" onClick={() => setError(null)}>×</button>
+            <button type="button" className="icon-button" onClick={() => setError(null)}>
+              ×
+            </button>
           </div>
         )}
 
@@ -815,11 +904,25 @@ export function App() {
               />
             ) : (
               <Heatmap2D
-                surface={showDiffMap && comparison ? comparison.surface.diff : showAverageMap && average ? average.surface : surface}
-                probed={showDiffMap && comparison ? comparison.probed.diff : showAverageMap && average ? average.probed : probed}
+                surface={
+                  showDiffMap && comparison
+                    ? comparison.surface.diff
+                    : showAverageMap && average
+                      ? average.surface
+                      : surface
+                }
+                probed={
+                  showDiffMap && comparison
+                    ? comparison.probed.diff
+                    : showAverageMap && average
+                      ? average.probed
+                      : probed
+                }
                 bed={machine.bed}
                 probeArea={probeArea}
-                colourRange={showDiffMap && diffRange ? diffRange : showAverageMap && average ? average.colourRange : colourRange}
+                colourRange={
+                  showDiffMap && diffRange ? diffRange : showAverageMap && average ? average.colourRange : colourRange
+                }
                 options={options}
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
@@ -832,7 +935,9 @@ export function App() {
               />
             )}
             <div className="legends">
-              {heightSurface && <ColourLegend range={colourRange} title={comparison || average ? 'Height' : undefined} />}
+              {heightSurface && (
+                <ColourLegend range={colourRange} title={comparison || average ? 'Height' : undefined} />
+              )}
               {comparison && diffRange && (options.view === '3d' || showDiffMap) && (
                 <ColourLegend range={diffRange} title="Δ B − A" />
               )}
@@ -846,7 +951,8 @@ export function App() {
                   return (
                     roleEntry && (
                       <div key={role}>
-                        <RoleTag role={role} /> {roleEntry.profile.name} <span className="note">· {roleEntry.file.name}</span>
+                        <RoleTag role={role} /> {roleEntry.profile.name}{' '}
+                        <span className="note">· {roleEntry.file.name}</span>
                       </div>
                     )
                   );
@@ -857,7 +963,8 @@ export function App() {
               <div className="compare-key">
                 {multiEntries.map((m, index) => (
                   <div key={m.key}>
-                    <PlusTag latest={index === multiEntries.length - 1} /> {m.profile.name} <span className="note">· {m.file.name}</span>
+                    <PlusTag latest={index === multiEntries.length - 1} /> {m.profile.name}{' '}
+                    <span className="note">· {m.file.name}</span>
                   </div>
                 ))}
               </div>

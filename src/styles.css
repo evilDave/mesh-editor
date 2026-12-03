@@ -7,7 +7,12 @@
   --muted: #8f96a3;
   --accent: #2196f3;
   --warning: #f0a030;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   font-size: 14px;
   color: var(--text);
   background: var(--bg);

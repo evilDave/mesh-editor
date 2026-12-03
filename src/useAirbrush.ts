@@ -30,7 +30,7 @@ export function useAirbrush(
   const point = useRef<BrushPoint | null>(null);
   const frame = useRef(0);
   const stroking = useRef(false);
-  const stop = useRef<() => void>(() => { });
+  const stop = useRef<() => void>(() => {});
   const latest = useRef({ strength, onStrokeStart, onDab, onDirection });
   useEffect(() => {
     latest.current = { strength, onStrokeStart, onDab, onDirection };
@@ -72,7 +72,7 @@ export function useAirbrush(
           window.removeEventListener('keydown', follow);
           window.removeEventListener('keyup', follow);
           window.removeEventListener('pointermove', follow);
-          stop.current = () => { };
+          stop.current = () => {};
           latest.current.onDirection?.(null);
         };
         window.addEventListener('pointerup', release);
