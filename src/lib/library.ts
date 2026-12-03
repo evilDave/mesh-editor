@@ -154,5 +154,5 @@ export function zeroReferenceHeight(profile: BedMeshProfile, reference: Point): 
 }
 
 export function formatTimestamp(ms: number): string {
-  return new Date(ms).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
