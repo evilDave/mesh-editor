@@ -40,6 +40,8 @@ export interface MachineInfo {
   probe: ProbeInfo | null;
   /** Absent from editable meshes saved before the home position was read */
   home?: HomeInfo | null;
+  /** [bed_mesh] zero_reference_position; absent from editable meshes saved before it was read */
+  zeroReference?: { x: number; y: number } | null;
 }
 
 export interface ParsedConfig {
@@ -210,6 +212,15 @@ function extractHome(sections: SectionMap): HomeInfo | null {
   return x !== null && y !== null ? { x, y, section: 'endstops' } : null;
 }
 
+// Klipper subtracts the mesh's height here from every point when it calibrates, so saved meshes are already 0 here
+function extractZeroReference(sections: SectionMap): { x: number; y: number } | null {
+  const raw = sections.bed_mesh?.zero_reference_position;
+  if (raw === undefined) return null;
+  const values = raw.split(',').map((v) => Number(v.trim()));
+  if (values.length !== 2 || !values.every(Number.isFinite)) return null;
+  return { x: values[0], y: values[1] };
+}
+
 // Klipper writes these through Python's str(), so whole floats keep a trailing ".0"
 const pyFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
@@ -251,7 +262,12 @@ export function parseKlipperConfig(text: string): ParsedConfig {
   const meshes = extractMeshes(sections, warnings);
   return {
     sections,
-    machine: { bed: extractBed(sections), probe: extractProbe(sections), home: extractHome(sections) },
+    machine: {
+      bed: extractBed(sections),
+      probe: extractProbe(sections),
+      home: extractHome(sections),
+      zeroReference: extractZeroReference(sections),
+    },
     meshes,
     warnings,
   };

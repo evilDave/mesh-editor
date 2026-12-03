@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createLoadedFile,
   homeProbePoint,
+  zeroReferenceHeight,
   listMeshes,
   preferredMesh,
   probeReachableArea,
@@ -29,7 +30,7 @@ import {
   type CompareSelection,
   type RoleKeys,
 } from './lib/compare';
-import { DEFAULT_VIEW_OPTIONS, type ViewOptions } from './viewOptions';
+import { DEFAULT_VIEW_OPTIONS, effectiveFlatAt, type ViewOptions } from './viewOptions';
 import type { BedMeshProfile, MachineInfo } from './lib/klipperConfig';
 import { DEFAULT_BRUSH, applyBrush, brushTouches, type BrushSettings } from './lib/brush';
 import {
@@ -410,12 +411,22 @@ export function App() {
 
   const ready = primary && machine && probed && surface && probedStats && surfaceStats && colourRange;
   const homeProbe = machine ? homeProbePoint(machine) : null;
+  const zeroReference = machine?.zeroReference ?? null;
+  const referenceZ = useMemo(
+    () => (primary && zeroReference ? zeroReferenceHeight(primary.profile, zeroReference) : null),
+    [primary, zeroReference],
+  );
+  const flatAt = effectiveFlatAt(options.flatAt, Boolean(zeroReference));
+  const flatMark = flatAt === 'reference' ? zeroReference : flatAt === 'home' ? homeProbe : null;
+  // A reference outside the mesh was probed on its own, so Klipper puts the mesh's Z 0 there
   const flatZ =
-    options.flatAt === 'mean' && probedStats
+    flatAt === 'mean' && probedStats
       ? probedStats.mean
-      : options.flatAt === 'home' && homeProbe && surface
-        ? sampleGrid(surface, homeProbe.x, homeProbe.y)
-        : 0;
+      : flatAt === 'reference' && referenceZ === null
+        ? 0
+        : flatMark && surface
+          ? sampleGrid(surface, flatMark.x, flatMark.y)
+          : 0;
   const bedKey = machine ? `${machine.bed.minX},${machine.bed.maxX},${machine.bed.minY},${machine.bed.maxY}` : '';
 
   // In 2D a comparison replaces the height map with the difference map, and averaging with the average's height map
@@ -800,7 +811,14 @@ export function App() {
                 </EditSection>
               </div>
               {ready && (
-                <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} embedded />
+                <MeshInfo
+                  entry={primary}
+                  stats={probedStats}
+                  machine={machine}
+                  probeArea={probeArea}
+                  referenceZ={referenceZ}
+                  embedded
+                />
               )}
             </>
           )}
@@ -813,6 +831,7 @@ export function App() {
           hasAverage={Boolean(average)}
           isEditing={isEditing}
           homeProbe={homeProbe}
+          zeroReference={zeroReference}
         />
         {hasRoles(roles) && <ComparisonInfo a={aEntry} b={bEntry} comparison={comparison} stats={diffStats} />}
         {multi.length > 0 && (
@@ -824,7 +843,13 @@ export function App() {
           />
         )}
         {ready && !shownEditable && (
-          <MeshInfo entry={primary} stats={probedStats} machine={machine} probeArea={probeArea} />
+          <MeshInfo
+            entry={primary}
+            stats={probedStats}
+            machine={machine}
+            probeArea={probeArea}
+            referenceZ={referenceZ}
+          />
         )}
       </aside>
 
@@ -898,7 +923,7 @@ export function App() {
                 bed={machine.bed}
                 probeArea={probeArea}
                 flatZ={flatZ}
-                flatMark={options.flatAt === 'home' ? homeProbe : null}
+                flatMark={flatMark}
                 zRange={zExtent([entry ? selected.surface : null, gridsA.surface, gridsB.surface, ...multiSurfaces])}
                 diffZRange={comparison ? zExtent([comparison.surface.diff]) : null}
                 multiGhosts={multiGhosts}

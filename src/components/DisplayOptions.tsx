@@ -1,4 +1,4 @@
-import type { ViewOptions } from '../viewOptions';
+import { effectiveFlatAt, type ViewOptions } from '../viewOptions';
 
 interface Props {
   options: ViewOptions;
@@ -10,6 +10,8 @@ interface Props {
   isEditing?: boolean;
   /** Where the probe sits with the nozzle at the home position, when the home position and probe are both known */
   homeProbe?: { x: number; y: number } | null;
+  /** [bed_mesh] zero_reference_position, when the config sets one */
+  zeroReference?: { x: number; y: number } | null;
 }
 
 export function DisplayOptions({
@@ -20,7 +22,9 @@ export function DisplayOptions({
   hasAverage = false,
   isEditing = false,
   homeProbe = null,
+  zeroReference = null,
 }: Props) {
+  const flatAt = effectiveFlatAt(options.flatAt, Boolean(zeroReference));
   const set = <K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) => onChange({ ...options, [key]: value });
 
   const toggle = (key: keyof ViewOptions, label: string, disabled = false) => (
@@ -71,7 +75,10 @@ export function DisplayOptions({
 
       <label className="field">
         <span>Flat plane at</span>
-        <select value={options.flatAt} onChange={(event) => set('flatAt', event.target.value as ViewOptions['flatAt'])}>
+        <select value={flatAt} onChange={(event) => set('flatAt', event.target.value as ViewOptions['flatAt'])}>
+          <option value="reference" disabled={!zeroReference}>
+            Zero reference{zeroReference ? ` (${zeroReference.x.toFixed(1)}, ${zeroReference.y.toFixed(1)})` : ''}
+          </option>
           <option value="home" disabled={!homeProbe}>
             Probe at home{homeProbe ? ` (${homeProbe.x.toFixed(1)}, ${homeProbe.y.toFixed(1)})` : ''}
           </option>
@@ -79,7 +86,7 @@ export function DisplayOptions({
           <option value="mean">Mesh mean</option>
         </select>
       </label>
-      {options.flatAt === 'home' && !homeProbe && (
+      {flatAt === 'home' && !homeProbe && (
         <p
           className="hint step-hint has-detail"
           title="Needs [safe_z_home] home_xy_position, or the X and Y position_endstop, plus a probe section with its offsets."

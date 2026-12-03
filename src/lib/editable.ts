@@ -86,6 +86,7 @@ export function machineFrom(resolved: ResolvedMachine): MachineInfo {
     bed: resolved.bedSource === 'mesh bounds' ? null : resolved.bed,
     probe: resolved.probe,
     home: resolved.home,
+    zeroReference: resolved.zeroReference,
   };
 }
 

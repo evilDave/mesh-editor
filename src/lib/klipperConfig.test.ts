@@ -37,6 +37,14 @@ describe('parseKlipperConfig', () => {
     expect(parseKlipperConfig('[printer]\nkinematics: cartesian\n').machine.home).toBeNull();
   });
 
+  it('reads [bed_mesh] zero_reference_position', () => {
+    expect(config.machine.zeroReference).toBeNull();
+    const withReference = parseKlipperConfig('[bed_mesh]\nmesh_min: 2,2\nzero_reference_position: 117.5, 109\n');
+    expect(withReference.machine.zeroReference).toEqual({ x: 117.5, y: 109 });
+    expect(parseKlipperConfig('[bed_mesh]\nzero_reference_position: 117.5\n').machine.zeroReference).toBeNull();
+    expect(parseKlipperConfig('[bed_mesh]\nzero_reference_position: a, 3\n').machine.zeroReference).toBeNull();
+  });
+
   it('places the probe at the home position plus its offsets', () => {
     expect(homeProbePoint({ home: config.machine.home ?? null, probe: config.machine.probe })).toEqual({
       x: 89.5,

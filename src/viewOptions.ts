@@ -5,8 +5,11 @@ export interface ViewOptions {
   showFlat: boolean;
   /** Δ = 0 plane on the difference graph */
   showEquality: boolean;
-  /** home is the mesh's height where the probe sits with the nozzle at the home position */
-  flatAt: 'home' | 'zero' | 'mean';
+  /**
+   * reference is the mesh's height at [bed_mesh] zero_reference_position, falling back to home when there is none.
+   * home is the mesh's height where the probe sits with the nozzle at the home position.
+   */
+  flatAt: 'reference' | 'home' | 'zero' | 'mean';
   wireframe: boolean;
   scaleGradient: boolean;
   showMeshBounds: boolean;
@@ -22,7 +25,7 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   showProbePoints: true,
   showFlat: true,
   showEquality: true,
-  flatAt: 'home',
+  flatAt: 'reference',
   wireframe: true,
   scaleGradient: true,
   showMeshBounds: true,
@@ -30,3 +33,8 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   showBedOverlay: true,
   zScale: 150,
 };
+
+/** The plane's position as it can be shown: Zero reference becomes Probe at home when the config sets no reference */
+export function effectiveFlatAt(flatAt: ViewOptions['flatAt'], hasZeroReference: boolean): ViewOptions['flatAt'] {
+  return flatAt === 'reference' && !hasZeroReference ? 'home' : flatAt;
+}

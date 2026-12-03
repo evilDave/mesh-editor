@@ -6,6 +6,8 @@ import {
   type ProbeInfo,
   type Rect,
 } from './klipperConfig';
+import { sampleGrid } from './compare';
+import { interpolatedGrid } from './interpolate';
 
 export interface LoadedFile {
   id: string;
@@ -34,6 +36,14 @@ export interface ResolvedMachine {
   home: HomeInfo | null;
   homeSource: SettingSource;
   homeFrom?: LoadedFile;
+  zeroReference: Point | null;
+  zeroReferenceSource: SettingSource;
+  zeroReferenceFrom?: LoadedFile;
+}
+
+export interface Point {
+  x: number;
+  y: number;
 }
 
 let nextFileId = 1;
@@ -77,6 +87,7 @@ export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedM
   const bedFile = own.bed ? entry.file : files.find((f) => f.config.machine.bed);
   const probeFile = own.probe ? entry.file : files.find((f) => f.config.machine.probe);
   const homeFile = own.home ? entry.file : files.find((f) => f.config.machine.home);
+  const referenceFile = own.zeroReference ? entry.file : files.find((f) => f.config.machine.zeroReference);
   const { minX, maxX, minY, maxY } = entry.profile;
 
   return {
@@ -89,11 +100,14 @@ export function resolveMachine(entry: MeshEntry, files: LoadedFile[]): ResolvedM
     home: homeFile?.config.machine.home ?? null,
     homeSource: homeFile ? (homeFile === entry.file ? 'own file' : 'fallback file') : 'none',
     homeFrom: homeFile,
+    zeroReference: referenceFile?.config.machine.zeroReference ?? null,
+    zeroReferenceSource: referenceFile ? (referenceFile === entry.file ? 'own file' : 'fallback file') : 'none',
+    zeroReferenceFrom: referenceFile,
   };
 }
 
 /** Where the probe sits while the nozzle is at the home position, the point the mesh's heights are taken against */
-export function homeProbePoint(machine: Pick<ResolvedMachine, 'home' | 'probe'>): { x: number; y: number } | null {
+export function homeProbePoint(machine: Pick<ResolvedMachine, 'home' | 'probe'>): Point | null {
   if (!machine.home || !machine.probe) return null;
   return { x: machine.home.x + machine.probe.xOffset, y: machine.home.y + machine.probe.yOffset };
 }
@@ -106,6 +120,23 @@ export function probeReachableArea(bed: Rect, probe: ProbeInfo): Rect {
     minY: Math.max(bed.minY, bed.minY + probe.yOffset),
     maxY: Math.min(bed.maxY, bed.maxY + probe.yOffset),
   };
+}
+
+// Klipper's mesh bounds can be rounded when saved, so a reference on the edge may land a hair outside them
+const EDGE_TOLERANCE_MM = 0.01;
+
+/**
+ * The mesh's height at the zero reference, as Klipper's calc_z works it out, or null when the reference lies outside
+ * the mesh. Klipper subtracts this from the whole mesh when it calibrates, so it is 0 unless the mesh was calibrated
+ * with a different reference or none.
+ */
+export function zeroReferenceHeight(profile: BedMeshProfile, reference: Point): number | null {
+  const inside =
+    reference.x >= profile.minX - EDGE_TOLERANCE_MM &&
+    reference.x <= profile.maxX + EDGE_TOLERANCE_MM &&
+    reference.y >= profile.minY - EDGE_TOLERANCE_MM &&
+    reference.y <= profile.maxY + EDGE_TOLERANCE_MM;
+  return inside ? sampleGrid(interpolatedGrid(profile), reference.x, reference.y) : null;
 }
 
 export function formatTimestamp(ms: number): string {

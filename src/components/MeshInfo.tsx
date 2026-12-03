@@ -8,9 +8,14 @@ interface Props {
   stats: MeshStats;
   machine: ResolvedMachine;
   probeArea: Rect | null;
+  /** The mesh's height at the zero reference, or null when there is none or it lies outside the mesh */
+  referenceZ: number | null;
   /** Within an editable mesh's workspace, which already names it, as a section that can be folded away */
   embedded?: boolean;
 }
+
+// Klipper rounds saved points to 6 decimal places, so anything larger is a real offset, not rounding
+const REFERENCE_TOLERANCE_MM = 0.005;
 
 const mm = (value: number, digits = 3) => `${value.toFixed(digits)} mm`;
 const coord = (x: number, y: number) => `(${x.toFixed(1)}, ${y.toFixed(1)})`;
@@ -31,7 +36,7 @@ function sourceNote(source: ResolvedMachine['bedSource'], fileName?: string) {
   return null;
 }
 
-export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }: Props) {
+export function MeshInfo({ entry, stats, machine, probeArea, referenceZ, embedded = false }: Props) {
   const { profile } = entry;
   const algorithm = effectiveAlgorithm(profile);
 
@@ -39,7 +44,14 @@ export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }:
     return (
       <details className="mesh-details">
         <summary>Details</summary>
-        <MeshInfoBody entry={entry} stats={stats} machine={machine} probeArea={probeArea} algorithm={algorithm} />
+        <MeshInfoBody
+          entry={entry}
+          stats={stats}
+          machine={machine}
+          probeArea={probeArea}
+          referenceZ={referenceZ}
+          algorithm={algorithm}
+        />
       </details>
     );
   }
@@ -49,7 +61,14 @@ export function MeshInfo({ entry, stats, machine, probeArea, embedded = false }:
       <header className="panel-header">
         <h2>{profile.name}</h2>
       </header>
-      <MeshInfoBody entry={entry} stats={stats} machine={machine} probeArea={probeArea} algorithm={algorithm} />
+      <MeshInfoBody
+        entry={entry}
+        stats={stats}
+        machine={machine}
+        probeArea={probeArea}
+        referenceZ={referenceZ}
+        algorithm={algorithm}
+      />
     </section>
   );
 }
@@ -59,6 +78,7 @@ function MeshInfoBody({
   stats,
   machine,
   probeArea,
+  referenceZ,
   algorithm,
 }: Omit<Props, 'embedded'> & { algorithm: string }) {
   const { profile, file } = entry;
@@ -119,6 +139,25 @@ function MeshInfoBody({
           </Row>
         ) : (
           <Row label="Home">not found</Row>
+        )}
+        {machine.zeroReference && (
+          <Row label="Zero reference">
+            {coord(machine.zeroReference.x, machine.zeroReference.y)}
+            {sourceNote(machine.zeroReferenceSource, machine.zeroReferenceFrom?.name)}
+            {referenceZ === null ? (
+              <span className="note">; outside the mesh, so probed on its own</span>
+            ) : (
+              <span className="note">; mesh at {mm(referenceZ)}</span>
+            )}
+            {referenceZ !== null && Math.abs(referenceZ) > REFERENCE_TOLERANCE_MM && (
+              <p
+                className="hint has-detail"
+                title="Klipper subtracts the mesh's height at the zero reference from every point when it calibrates, so a mesh made with this reference is 0 there. Comparing it with meshes made with another reference includes this offset."
+              >
+                Not 0 here, so this mesh was probably calibrated with a different zero reference, or none.
+              </p>
+            )}
+          </Row>
         )}
       </dl>
     </>
