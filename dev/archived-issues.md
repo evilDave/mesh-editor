@@ -8,6 +8,12 @@ without a fix are in [discarded-issues.md](discarded-issues.md).
 Fixed in <commit>. One line on what was done.
 -->
 
+### ME-26 Replace browser alerts and confirms with a reusable dialog
+
+Fixed in 5ab7ad4. Added `Dialog` on the native `<dialog>` element, with `DialogProvider` and `useDialogs()` for
+promise-based confirm and alert. The delete confirmation uses it, the data table dialog was moved onto it, and
+`no-alert` is on. Enter presses the focused button, which is Delete in the delete confirmation.
+
 ### ME-20 Write a README
 
 Fixed in d878e6f. Added README.md for printer owners, covering running the CLI, viewing, comparing and editing meshes,

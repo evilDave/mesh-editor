@@ -9,7 +9,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-26** Replace browser alerts and confirms with a reusable dialog
 - [ ] **ME-27** Zoom towards the mouse cursor with the scroll wheel
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-06** Follow `[include ...]` in config files
@@ -48,17 +47,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-26 Replace browser alerts and confirms with a reusable dialog
-
-The app should never use `window.alert`, `window.confirm` or `window.prompt`. They block the page, can't be styled,
-and look different in every browser. Today the only one is the `window.confirm` before deleting an editable mesh in
-[src/components/EditableMeshes.tsx](../src/components/EditableMeshes.tsx).
-
-**Fix:** add one dialog component that any part of the app can use for messages and confirmations (title, message,
-buttons, Escape and Enter, focus kept inside while open), styled like the data table dialog. Replace the delete
-confirmation with it, and turn on ESLint's `no-alert` rule so none come back. Update the browser-testing notes in
-[../CLAUDE.md](../CLAUDE.md), which say to accept `window.confirm` dialogs.
 
 ### ME-27 Zoom towards the mouse cursor with the scroll wheel
 
