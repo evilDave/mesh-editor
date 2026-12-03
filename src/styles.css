@@ -750,6 +750,15 @@ input[type='range']:disabled {
   pointer-events: none;
 }
 
+/* Holds the 3D scene's labels, over the canvas */
+.scene-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .scene-label {
   color: #b8bec8;
   font-size: 11px;

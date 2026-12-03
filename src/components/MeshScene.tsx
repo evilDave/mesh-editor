@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html, Line, OrbitControls } from '@react-three/drei';
@@ -138,6 +138,17 @@ const FLAT_PLANE_OPACITY = 0.3;
 const FLAT_MARK_RADIUS_MM = 2.5;
 
 const NO_MOUSE_ACTION = -1 as THREE.MOUSE;
+
+// drei's <Html> chooses the element to attach each label to when it first renders. Left to itself it starts with one
+// element and moves to another in the same render, which leaves two React roots on one label: the label's content can
+// be wiped and React throws when the scene unmounts (pmndrs/drei#2867). Giving every label the same fixed container
+// avoids that.
+const LabelLayerContext = createContext<React.RefObject<HTMLDivElement | null> | null>(null);
+
+function SceneHtml(props: React.ComponentProps<typeof Html>) {
+  const layer = use(LabelLayerContext);
+  return <Html {...props} portal={(layer ?? undefined) as React.ComponentProps<typeof Html>['portal']} />;
+}
 
 function useDisposable<T extends { dispose: () => void }>(factory: () => T, deps: unknown[]): T {
   // The dependency list comes from the caller, where exhaustive-deps checks it (see additionalHooks in eslint.config.js)
@@ -540,7 +551,7 @@ function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; 
             <meshBasicMaterial color={TILT_COLOUR} depthTest={false} />
           </mesh>
           {connected && (
-            <Html
+            <SceneHtml
               position={[lever.x, lever.y, (lever.base + lever.rise) * zScale + TAG_LIFT_MM]}
               center
               zIndexRange={[10, 0]}
@@ -550,7 +561,7 @@ function TiltOverlay({ tilt, grid, zScale }: { tilt: SceneTilt; grid: MeshGrid; 
                 {lever.rise >= 0 ? '+' : ''}
                 {lever.rise.toFixed(TILT_DIGITS.mm)} mm
               </div>
-            </Html>
+            </SceneHtml>
           )}
         </>
       )}
@@ -728,22 +739,27 @@ function GhostTag({ ghost, zScale }: { ghost: Ghost; zScale: number }) {
   const column = role === 'a' ? 0 : grid.xCount - 1;
   const z = grid.values[0][column] * zScale + TAG_LIFT_MM;
   return (
-    <Html position={[gridX(grid, column), grid.minY, z]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+    <SceneHtml
+      position={[gridX(grid, column), grid.minY, z]}
+      center
+      zIndexRange={[10, 0]}
+      style={{ pointerEvents: 'none' }}
+    >
       <RoleTag role={role} />
-    </Html>
+    </SceneHtml>
   );
 }
 
 function LatestTag({ grid, zScale }: { grid: MeshGrid; zScale: number }) {
   return (
-    <Html
+    <SceneHtml
       position={[grid.minX, grid.minY, grid.values[0][0] * zScale + TAG_LIFT_MM]}
       center
       zIndexRange={[10, 0]}
       style={{ pointerEvents: 'none' }}
     >
       <PlusTag latest />
-    </Html>
+    </SceneHtml>
   );
 }
 
@@ -979,9 +995,9 @@ function Label({
   className?: string;
 }) {
   return (
-    <Html position={position} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+    <SceneHtml position={position} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
       <div className={`scene-label ${className}`}>{children}</div>
-    </Html>
+    </SceneHtml>
   );
 }
 
@@ -1109,6 +1125,7 @@ export function MeshScene({
   const [tiltCursorStyle, setTiltCursorStyle] = useState<string | undefined>(undefined);
   const holdOrbit = painting || Boolean(tilt && tiltDragging);
   const surfaceRef = useRef<THREE.Mesh>(null);
+  const labelLayerRef = useRef<HTMLDivElement>(null);
   const spot = useDisposable(createSpotMaterial, []);
   const settings = brush?.settings;
   const pullUp = Boolean(brush?.pull);
@@ -1142,162 +1159,170 @@ export function MeshScene({
   const size = Math.max(bed.maxX - bed.minX, bed.maxY - bed.minY);
 
   return (
-    <Canvas
-      camera={{
-        position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3],
-        fov: 40,
-        near: 1,
-        far: size * 20,
-      }}
-      onPointerMissed={() => onHover(null)}
-      onContextMenu={(event) => brush && event.preventDefault()}
-      style={painting ? { cursor: 'crosshair' } : tilt && tiltCursorStyle ? { cursor: tiltCursorStyle } : undefined}
-    >
-      <color attach="background" args={['#1e2126']} />
-      <ambientLight intensity={1.6} />
-      <directionalLight position={[centre[0] - size, centre[1] - size, size * 2]} intensity={1.6} />
+    <LabelLayerContext value={labelLayerRef}>
+      {/* Before the canvas, so its ref is set by the time the scene's labels first render */}
+      <div ref={labelLayerRef} className="scene-labels" />
+      <Canvas
+        camera={{
+          position: [centre[0] - size * 0.45, centre[1] - size * 1.75, size * 1.3],
+          fov: 40,
+          near: 1,
+          far: size * 20,
+        }}
+        onPointerMissed={() => onHover(null)}
+        onContextMenu={(event) => brush && event.preventDefault()}
+        style={painting ? { cursor: 'crosshair' } : tilt && tiltCursorStyle ? { cursor: tiltCursorStyle } : undefined}
+      >
+        <color attach="background" args={['#1e2126']} />
+        <ambientLight intensity={1.6} />
+        <directionalLight position={[centre[0] - size, centre[1] - size, size * 2]} intensity={1.6} />
 
-      <Bed bed={bed} z={baseZ} />
-      {options.showProbeArea && probeArea && (
-        <Line
-          points={rectOutline(probeArea, baseZ + 0.1)}
-          color="#f0a030"
-          lineWidth={1.5}
-          dashed
-          dashSize={4}
-          gapSize={3}
-        />
-      )}
-      {options.showMeshBounds && <Line points={rectOutline(meshArea, baseZ + 0.15)} color="#e8e8e8" lineWidth={1.5} />}
-      {measuredArea && (
-        <Line
-          points={rectOutline(measuredArea, baseZ + 0.2)}
-          color={MEASURED_OUTLINE}
-          lineWidth={1.5}
-          dashed
-          dashSize={3}
-          gapSize={3}
-        />
-      )}
+        <Bed bed={bed} z={baseZ} />
+        {options.showProbeArea && probeArea && (
+          <Line
+            points={rectOutline(probeArea, baseZ + 0.1)}
+            color="#f0a030"
+            lineWidth={1.5}
+            dashed
+            dashSize={4}
+            gapSize={3}
+          />
+        )}
+        {options.showMeshBounds && (
+          <Line points={rectOutline(meshArea, baseZ + 0.15)} color="#e8e8e8" lineWidth={1.5} />
+        )}
+        {measuredArea && (
+          <Line
+            points={rectOutline(measuredArea, baseZ + 0.2)}
+            color={MEASURED_OUTLINE}
+            lineWidth={1.5}
+            dashed
+            dashSize={3}
+            gapSize={3}
+          />
+        )}
 
-      <group position={[0, 0, heightShift]}>
-        {surface && colourRange && (
+        <group position={[0, 0, heightShift]}>
+          {surface && colourRange && (
+            <Surface
+              grid={surface}
+              zScale={zScale}
+              colourRange={colourRange}
+              wireframe={options.wireframe}
+              onHover={onHover}
+              meshRef={surfaceRef}
+              spot={brush ? spot : null}
+            />
+          )}
+          {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
+          {original && (
+            <Surface grid={original} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />
+          )}
+          {tilt && surface && <TiltOverlay tilt={tilt} grid={surface} zScale={zScale} />}
+          {options.showFlat && (
+            <FlatPlane area={meshArea} z={flatZ * zScale} colour={FLAT_PLANE_COLOUR} opacity={FLAT_PLANE_OPACITY} />
+          )}
+          {options.showFlat && flatMark && (
+            <mesh position={[flatMark.x, flatMark.y, flatZ * zScale]} renderOrder={TILT_RENDER_ORDER}>
+              <sphereGeometry args={[FLAT_MARK_RADIUS_MM, 16, 12]} />
+              <meshBasicMaterial color={EQUALITY_COLOUR} depthTest={false} transparent opacity={0.9} />
+            </mesh>
+          )}
+          {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
+          {ghosts.map((ghost) => (
+            <group key={ghost.role}>
+              <Surface
+                grid={ghost.grid}
+                zScale={zScale}
+                wireframe={options.wireframe}
+                tint={ROLE_TINT[ghost.role]}
+                highlighted={ghost.highlighted}
+              />
+              <GhostTag ghost={ghost} zScale={zScale} />
+            </group>
+          ))}
+          {multiGhosts.map((ghost) => (
+            <group key={ghost.key}>
+              <Surface
+                grid={ghost.grid}
+                zScale={zScale}
+                wireframe={options.wireframe}
+                tint={ghost.latest ? MULTI_TINT.latest : MULTI_TINT.other}
+                highlighted={ghost.highlighted}
+              />
+              {ghost.latest && <LatestTag grid={ghost.grid} zScale={zScale} />}
+            </group>
+          ))}
+          {pull && <DiffLinks probed={pull.probed} zScale={zScale} range={pull.range} />}
+        </group>
+
+        {comparison && diffRange && (
           <Surface
+            grid={comparison.surface.diff}
+            zScale={zScale}
+            colourRange={diffRange}
+            wireframe={options.wireframe}
+            onHover={onHover}
+          />
+        )}
+        {!stacked && average && (
+          <>
+            <Surface
+              grid={average.surface}
+              zScale={zScale}
+              colourRange={average.colourRange}
+              wireframe={options.wireframe}
+              onHover={onHover}
+            />
+            {options.showProbePoints && <ProbePoints grid={average.probed} zScale={zScale} />}
+            {options.showEquality && <FlatPlane area={average.surface} z={0} colour={EQUALITY_COLOUR} />}
+          </>
+        )}
+        {options.showEquality && stacked && comparison && (
+          <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />
+        )}
+
+        {options.showBedOverlay && editing && overlayGrid && (
+          <group position={[0, 0, overlayShift]}>
+            <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
+          </group>
+        )}
+
+        <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />
+        {brush && surface && (
+          <BrushController
             grid={surface}
             zScale={zScale}
-            colourRange={colourRange}
-            wireframe={options.wireframe}
-            onHover={onHover}
-            meshRef={surfaceRef}
-            spot={brush ? spot : null}
+            heightShift={heightShift}
+            brush={brush}
+            spot={spot}
+            surfaceRef={surfaceRef}
+            onEngagedChange={setBrushEngaged}
           />
         )}
-        {options.showProbePoints && probed && <ProbePoints grid={probed} zScale={zScale} marks={pointMarks} />}
-        {original && <Surface grid={original} zScale={zScale} wireframe={options.wireframe} tint={POINT_TINT.ghost} />}
-        {tilt && surface && <TiltOverlay tilt={tilt} grid={surface} zScale={zScale} />}
-        {options.showFlat && (
-          <FlatPlane area={meshArea} z={flatZ * zScale} colour={FLAT_PLANE_COLOUR} opacity={FLAT_PLANE_OPACITY} />
-        )}
-        {options.showFlat && flatMark && (
-          <mesh position={[flatMark.x, flatMark.y, flatZ * zScale]} renderOrder={TILT_RENDER_ORDER}>
-            <sphereGeometry args={[FLAT_MARK_RADIUS_MM, 16, 12]} />
-            <meshBasicMaterial color={EQUALITY_COLOUR} depthTest={false} transparent opacity={0.9} />
-          </mesh>
-        )}
-        {comparison && diffRange && <DiffLinks probed={comparison.probed} zScale={zScale} range={diffRange} />}
-        {ghosts.map((ghost) => (
-          <group key={ghost.role}>
-            <Surface
-              grid={ghost.grid}
-              zScale={zScale}
-              wireframe={options.wireframe}
-              tint={ROLE_TINT[ghost.role]}
-              highlighted={ghost.highlighted}
-            />
-            <GhostTag ghost={ghost} zScale={zScale} />
-          </group>
-        ))}
-        {multiGhosts.map((ghost) => (
-          <group key={ghost.key}>
-            <Surface
-              grid={ghost.grid}
-              zScale={zScale}
-              wireframe={options.wireframe}
-              tint={ghost.latest ? MULTI_TINT.latest : MULTI_TINT.other}
-              highlighted={ghost.highlighted}
-            />
-            {ghost.latest && <LatestTag grid={ghost.grid} zScale={zScale} />}
-          </group>
-        ))}
-        {pull && <DiffLinks probed={pull.probed} zScale={zScale} range={pull.range} />}
-      </group>
-
-      {comparison && diffRange && (
-        <Surface
-          grid={comparison.surface.diff}
-          zScale={zScale}
-          colourRange={diffRange}
-          wireframe={options.wireframe}
-          onHover={onHover}
-        />
-      )}
-      {!stacked && average && (
-        <>
-          <Surface
-            grid={average.surface}
+        {tilt && surface && (
+          <TiltController
+            tilt={tilt}
+            grid={surface}
             zScale={zScale}
-            colourRange={average.colourRange}
-            wireframe={options.wireframe}
-            onHover={onHover}
+            heightShift={heightShift}
+            surfaceRef={surfaceRef}
+            onDraggingChange={setTiltDragging}
+            onCursorChange={setTiltCursorStyle}
           />
-          {options.showProbePoints && <ProbePoints grid={average.probed} zScale={zScale} />}
-          {options.showEquality && <FlatPlane area={average.surface} z={0} colour={EQUALITY_COLOUR} />}
-        </>
-      )}
-      {options.showEquality && stacked && comparison && (
-        <FlatPlane area={comparison.area} z={0} colour={EQUALITY_COLOUR} />
-      )}
-
-      {options.showBedOverlay && editing && overlayGrid && (
-        <group position={[0, 0, overlayShift]}>
-          <BedOverlay grid={overlayGrid} bed={bed} zScale={zScale} />
-        </group>
-      )}
-
-      <Axes bed={bed} baseZ={baseZ} zAxes={zAxes} zScale={zScale} />
-      {brush && surface && (
-        <BrushController
-          grid={surface}
-          zScale={zScale}
-          heightShift={heightShift}
-          brush={brush}
-          spot={spot}
-          surfaceRef={surfaceRef}
-          onEngagedChange={setBrushEngaged}
+        )}
+        <OrbitControls
+          makeDefault
+          target={centre}
+          enableDamping
+          dampingFactor={0.15}
+          mouseButtons={{
+            LEFT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
+            MIDDLE: THREE.MOUSE.DOLLY,
+            RIGHT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.PAN,
+          }}
         />
-      )}
-      {tilt && surface && (
-        <TiltController
-          tilt={tilt}
-          grid={surface}
-          zScale={zScale}
-          heightShift={heightShift}
-          surfaceRef={surfaceRef}
-          onDraggingChange={setTiltDragging}
-          onCursorChange={setTiltCursorStyle}
-        />
-      )}
-      <OrbitControls
-        makeDefault
-        target={centre}
-        enableDamping
-        dampingFactor={0.15}
-        mouseButtons={{
-          LEFT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
-          MIDDLE: THREE.MOUSE.DOLLY,
-          RIGHT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.PAN,
-        }}
-      />
-    </Canvas>
+      </Canvas>
+    </LabelLayerContext>
   );
 }
