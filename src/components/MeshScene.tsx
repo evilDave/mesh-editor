@@ -1490,6 +1490,7 @@ export function MeshScene({
           target={centre}
           enableDamping
           dampingFactor={0.15}
+          zoomToCursor
           mouseButtons={{
             LEFT: holdOrbit ? NO_MOUSE_ACTION : THREE.MOUSE.ROTATE,
             MIDDLE: THREE.MOUSE.DOLLY,
