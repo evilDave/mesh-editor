@@ -7,7 +7,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-22** Error when the 3D scene is removed
 - [ ] **ME-04** Test interpolation against Klipper's own output
 - [ ] **ME-05** Honour `[bed_mesh] zero_reference_position`
 - [ ] **ME-06** Follow `[include ...]` in config files
@@ -26,25 +25,11 @@ IDs are permanent, so the order can change without renumbering.
 - [ ] **ME-19** Say in the UI that undo history is not kept across reloads
 - [ ] **ME-20** Write a README
 
-Why this order: the error when the 3D scene is removed is a visible bug, so it comes first. Interpolation tests come
-before the Klipper accuracy work, so any change there is checked against Klipper. Exporting printer.cfg (ME-08)
-removes the riskiest manual step for users. Restructuring App.tsx waits until the features that touch it are in. The
-README goes last so it describes the finished state.
+Why this order: interpolation tests come before the Klipper accuracy work, so any change there is checked against
+Klipper. Exporting printer.cfg (ME-08) removes the riskiest manual step for users. Restructuring App.tsx waits until the
+features that touch it are in. The README goes last so it describes the finished state.
 
 ## Details
-
-### ME-22 Error when the 3D scene is removed
-
-Whenever the 3D canvas unmounts, the page throws `NotFoundError: Failed to execute 'removeChild' on 'Node'`. That
-happens when the shown mesh is deleted or its file removed (nothing is selected, so the stage is replaced by the
-empty message) and when switching from 3D to 2D. In development React first logs "Attempted to synchronously
-unmount a root while React was already rendering" once for each drei `<Html>` label in the scene (axis ticks, role
-tags, tilt label), because each label is its own React root that drei unmounts while the canvas is being removed.
-The app keeps working afterwards. `@react-three/fiber` 9.8.2 and drei 10.7.9 are the latest stable releases.
-
-**Fix:** keep the canvas mounted, and hide it or cover it with the empty-state message, instead of unmounting it.
-If that does not work, unmount the `<Html>` labels before the canvas. Check that deleting, removing files and
-switching views no longer log errors.
 
 ### ME-04 Test interpolation against Klipper's own output
 

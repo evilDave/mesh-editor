@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-22 Error when the 3D scene is removed
+
+Fixed in 68e6f68. The cause was pmndrs/drei#2867: `<Html>` changed its target element during its first render, leaving
+two React roots on one label. Rather than keeping the canvas mounted, every label now uses a fixed label layer as its
+portal. This also restored the X axis "0" tick label, whose content had been wiped.
+
 ### ME-21 Fix the lint findings
 
 Fixed in c6737c9. `npm run lint` is clean. The 3D brush spot could reappear after the brush was switched off; that
