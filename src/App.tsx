@@ -143,10 +143,15 @@ export function App() {
   const bedKey = machine ? `${machine.bed.minX},${machine.bed.maxX},${machine.bed.minY},${machine.bed.maxY}` : '';
 
   // In 2D a comparison replaces the height map with the difference map, and averaging with the average's height map
-  const showDiffMap = options.view === '2d' && Boolean(comparison && diffRange);
-  const showAverageMap = options.view === '2d' && Boolean(average);
-  const heightSurface =
-    options.view === '3d' ? (entry ? selected.surface : null) : showDiffMap || showAverageMap ? null : surface;
+  const overlay2d =
+    options.view !== '2d'
+      ? null
+      : comparison && diffRange
+        ? { kind: 'diff', surface: comparison.surface.diff, probed: comparison.probed.diff, colourRange: diffRange }
+        : average
+          ? { kind: 'average', surface: average.surface, probed: average.probed, colourRange: average.colourRange }
+          : null;
+  const heightSurface = options.view === '3d' ? (entry ? selected.surface : null) : overlay2d ? null : surface;
 
   const shownEditable =
     entry && isEditableKey(entry.key) ? (editables.find((m) => editableKey(m.id) === entry.key) ?? null) : null;
@@ -470,33 +475,19 @@ export function App() {
               />
             ) : (
               <Heatmap2D
-                surface={
-                  showDiffMap && comparison
-                    ? comparison.surface.diff
-                    : showAverageMap && average
-                      ? average.surface
-                      : surface
-                }
-                probed={
-                  showDiffMap && comparison
-                    ? comparison.probed.diff
-                    : showAverageMap && average
-                      ? average.probed
-                      : probed
-                }
+                surface={overlay2d?.surface ?? surface}
+                probed={overlay2d?.probed ?? probed}
                 bed={machine.bed}
                 probeArea={probeArea}
-                colourRange={
-                  showDiffMap && diffRange ? diffRange : showAverageMap && average ? average.colourRange : colourRange
-                }
+                colourRange={overlay2d?.colourRange ?? colourRange}
                 options={options}
                 outlines={ghosts.map(({ role, grid }) => ({ role, rect: grid }))}
                 multiOutlines={multiGhosts.map(({ grid, latest }) => ({ rect: grid, latest }))}
-                brush={showDiffMap || showAverageMap ? null : sceneBrush}
-                tilt={showDiffMap || showAverageMap ? null : sceneTilt}
-                editing={isEditing && !showDiffMap && !showAverageMap}
-                pointMarks={showDiffMap || showAverageMap ? null : shownMarks}
-                measuredArea={showDiffMap || showAverageMap ? null : shownMeasuredArea}
+                brush={overlay2d ? null : sceneBrush}
+                tilt={overlay2d ? null : sceneTilt}
+                editing={isEditing && !overlay2d}
+                pointMarks={overlay2d ? null : shownMarks}
+                measuredArea={overlay2d ? null : shownMeasuredArea}
                 print={shownPrint}
                 onHover={setHover}
               />
@@ -505,14 +496,14 @@ export function App() {
               {heightSurface && (
                 <ColourLegend range={colourRange} title={comparison || average ? 'Height' : undefined} />
               )}
-              {comparison && diffRange && (options.view === '3d' || showDiffMap) && (
+              {comparison && diffRange && (options.view === '3d' || overlay2d?.kind === 'diff') && (
                 <ColourLegend range={diffRange} title="Δ B − A" />
               )}
               {average && <ColourLegend range={average.colourRange} title="Average" />}
               {pull && options.view === '3d' && <ColourLegend range={pull.range} title="Δ newest − others" />}
             </div>
             <CompareKeys roleEntries={roleEntries} multiEntries={multiEntries} />
-            {shownEditable && options.showProbePoints && !showDiffMap && !showAverageMap && (
+            {shownEditable && options.showProbePoints && !overlay2d && (
               <PointKey expanded={Boolean(shownMeasuredArea)} ghosts={options.view === '3d'} />
             )}
             {hover && (
