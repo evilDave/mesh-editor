@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_HISTORY, recordEdit, stepHistory, uniqueName } from './editable';
+import {
+  EMPTY_HISTORY,
+  createEditable,
+  exportEditables,
+  importEditables,
+  parseEditablesFile,
+  recordEdit,
+  stepHistory,
+  uniqueName,
+} from './editable';
 import { formatMeshProfile, parseKlipperConfig } from './klipperConfig';
+import { FLAT_EXTENSION } from './extrapolate';
 
 const sample = `[bed_mesh]
 probe_count: 3,3
@@ -62,5 +72,47 @@ describe('uniqueName', () => {
   it('numbers repeated names', () => {
     expect(uniqueName('default', [])).toBe('default');
     expect(uniqueName('default', ['default', 'default 2'])).toBe('default 3');
+  });
+});
+
+describe('exporting and importing editable meshes', () => {
+  const [profile] = parseKlipperConfig(sample).meshes;
+  const machine = { bed: null, probe: null };
+  const mesh = createEditable(profile, 'dkc_orig · printer.cfg', machine, []);
+  const edited = {
+    ...mesh,
+    profile: { ...mesh.profile, points: mesh.profile.points.map((row) => row.map((z) => z + 1)) },
+  };
+
+  it('reads back what it exports, edits and tracking included', () => {
+    expect(parseEditablesFile(exportEditables([edited]))).toEqual([edited]);
+  });
+
+  it('reads a bare array as browser storage holds it, filling in tracking older meshes lack', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped to make a mesh saved before tracking
+    const { measured, baseline, extension, tilt, ...old } = mesh;
+    const [read] = parseEditablesFile(JSON.stringify([old]));
+    expect(read.measured).toEqual(measured);
+    expect(read.baseline).toEqual(baseline);
+    expect(read.extension).toEqual(FLAT_EXTENSION);
+    expect(read.tilt).toEqual(tilt);
+  });
+
+  it('skips meshes whose points do not match their counts', () => {
+    const broken = { ...mesh, id: 'broken', profile: { ...mesh.profile, xCount: 4 } };
+    expect(parseEditablesFile(exportEditables([broken, mesh])).map((m) => m.id)).toEqual([mesh.id]);
+  });
+
+  it('explains files it cannot use', () => {
+    expect(() => parseEditablesFile('[bed_mesh]')).toThrow('not a JSON file');
+    expect(() => parseEditablesFile('{"meshes": []}')).toThrow('not an editable mesh export');
+    expect(() => parseEditablesFile(exportEditables([]))).toThrow('no editable meshes');
+  });
+
+  it('gives imported meshes new ids and names that are not taken', () => {
+    const imported = importEditables([mesh, mesh], [mesh]);
+    expect(imported.map((m) => m.profile.name)).toEqual(['dkc_orig 2', 'dkc_orig 3']);
+    expect(new Set([mesh.id, ...imported.map((m) => m.id)]).size).toBe(3);
+    expect(imported[0].profile.points).toEqual(mesh.profile.points);
   });
 });

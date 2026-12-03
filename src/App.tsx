@@ -45,7 +45,9 @@ import {
   isExpanded,
   reextendEditable,
   revertToMeasured,
+  importEditables,
   loadEditables,
+  parseEditablesFile,
   machineFrom,
   measuredArea,
   pointMarks,
@@ -690,6 +692,19 @@ export function App() {
         }
       : null;
 
+  const importEditableFile = (file: File) => {
+    file
+      .text()
+      .then((text) => {
+        const imported = importEditables(parseEditablesFile(text), editablesRef.current);
+        setEditables((previous) => [...previous, ...imported]);
+        applySelection({ roles: { a: null, b: null }, multi: [], averaging });
+        setSelectedKey(editableKey(imported[0].id));
+        setError(null);
+      })
+      .catch((e: Error) => setError(`Could not import ${file.name}: ${e.message}.`));
+  };
+
   const renameEditable = (id: string, name: string) =>
     updateEditable(id, (mesh) => ({ ...mesh, profile: { ...mesh.profile, name }, modifiedAt: Date.now() }));
 
@@ -745,6 +760,7 @@ export function App() {
           onToggleMulti={toggleMultiMesh}
           onRename={renameEditable}
           onRemove={removeEditable}
+          onImport={importEditableFile}
           canUndo={editingHistory.undo.length > 0}
           canRedo={editingHistory.redo.length > 0}
           onUndo={() => stepEdit('undo')}

@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { formatTimestamp } from '../lib/library';
-import { editableKey, pointMarks, type EditableMesh } from '../lib/editable';
+import { editableKey, exportEditables, pointMarks, type EditableMesh } from '../lib/editable';
 import { CompareControls, type CompareControlsProps } from './MeshLibrary';
 
 interface Props extends Omit<CompareControlsProps, 'meshKey'> {
@@ -10,6 +10,8 @@ interface Props extends Omit<CompareControlsProps, 'meshKey'> {
   onHoverMesh: (key: string | null) => void;
   onRename: (id: string, name: string) => void;
   onRemove: (id: string) => void;
+  /** Reads editable meshes from an exported JSON file */
+  onImport: (file: File) => void;
   /** Undo and redo cover tilting, extending and modifying alike */
   canUndo: boolean;
   canRedo: boolean;
@@ -22,6 +24,16 @@ interface Props extends Omit<CompareControlsProps, 'meshKey'> {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const MODIFIER = isMac ? '⌘' : 'Ctrl';
 
+// Browser storage belongs to one origin, so a file is how meshes survive clearing site data or a new port
+function download(mesh: EditableMesh) {
+  const url = URL.createObjectURL(new Blob([exportEditables([mesh])], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${mesh.profile.name.trim().replace(/[^\w.-]+/g, '_') || 'mesh'}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function EditableMeshes({
   meshes,
   selectedKey,
@@ -29,6 +41,7 @@ export function EditableMeshes({
   onHoverMesh,
   onRename,
   onRemove,
+  onImport,
   canUndo,
   canRedo,
   onUndo,
@@ -36,6 +49,7 @@ export function EditableMeshes({
   children,
   ...compare
 }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const selected = meshes.find((mesh) => editableKey(mesh.id) === selectedKey) ?? null;
   const name = selected?.profile.name ?? '';
   const duplicate = Boolean(selected && meshes.some((mesh) => mesh !== selected && mesh.profile.name === name.trim()));
@@ -74,6 +88,9 @@ export function EditableMeshes({
         <button type="button" disabled={!canRedo} title={`Redo (${MODIFIER}+Shift+Z)`} onClick={onRedo}>
           Redo
         </button>
+        <button type="button" title="Download this mesh as a JSON file" onClick={() => download(selected)}>
+          Export
+        </button>
       </div>
       {children}
     </div>
@@ -83,10 +100,30 @@ export function EditableMeshes({
     <section className="panel">
       <header className="panel-header">
         <h2>Editable meshes</h2>
+        <button
+          type="button"
+          title="Add editable meshes from an exported JSON file"
+          onClick={() => inputRef.current?.click()}
+        >
+          Import…
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onImport(file);
+            event.target.value = '';
+          }}
+        />
       </header>
 
       {meshes.length === 0 && (
-        <p className="hint">Use “Make editable” on a displayed mesh or average to copy it here for editing.</p>
+        <p className="hint">
+          Use “Make editable” on a displayed mesh or average to copy it here for editing, or import an exported file.
+        </p>
       )}
 
       <ul className="mesh-list">

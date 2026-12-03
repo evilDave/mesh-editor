@@ -364,6 +364,21 @@ const isGrid = (value: unknown): value is number[][] =>
 
 type StoredMesh = Omit<EditableMesh, keyof MeshTracking> & Partial<MeshTracking>;
 
+// A grid that doesn't match its counts, or bounds that aren't numbers, would break interpolation and rendering
+function isStoredMesh(value: unknown): value is StoredMesh {
+  const mesh = value as Partial<StoredMesh> | null;
+  const profile = mesh?.profile;
+  if (typeof mesh?.id !== 'string' || typeof profile?.name !== 'string' || !isGrid(profile.points)) return false;
+  const { points, xCount, yCount } = profile;
+  return (
+    [profile.minX, profile.maxX, profile.minY, profile.maxY].every(Number.isFinite) &&
+    Number.isInteger(xCount) &&
+    Number.isInteger(yCount) &&
+    points.length === yCount &&
+    points.every((row) => row.length === xCount)
+  );
+}
+
 /** Meshes saved before points were tracked, or with tracking that no longer fits, start again as all measured and unedited */
 function withTracking(mesh: StoredMesh): EditableMesh {
   const { profile, measured, baseline } = mesh;
@@ -380,6 +395,7 @@ function withTracking(mesh: StoredMesh): EditableMesh {
     measured.row + measured.yCount <= profile.yCount;
   return {
     ...mesh,
+    machine: mesh.machine ?? { bed: null, probe: null },
     measured: regionFits ? measured : fullRegion(profile),
     baseline: baselineFits ? baseline : copyGrid(profile.points),
     // Meshes saved before extensions could be chosen were filled flat
@@ -388,16 +404,14 @@ function withTracking(mesh: StoredMesh): EditableMesh {
   };
 }
 
+/** The one path every stored or imported mesh goes through, so older data still loads */
+function readStoredMeshes(stored: unknown): EditableMesh[] {
+  return Array.isArray(stored) ? stored.filter(isStoredMesh).map(withTracking) : [];
+}
+
 export function loadEditables(): EditableMesh[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    if (!Array.isArray(stored)) return [];
-    return stored
-      .filter(
-        (mesh): mesh is StoredMesh =>
-          typeof mesh?.id === 'string' && typeof mesh?.profile?.name === 'string' && isGrid(mesh.profile.points),
-      )
-      .map(withTracking);
+    return readStoredMeshes(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]'));
   } catch {
     return [];
   }
@@ -409,4 +423,39 @@ export function saveEditables(meshes: EditableMesh[]) {
   } catch {
     // Storage full or unavailable; edits stay in memory for this session
   }
+}
+
+const EXPORT_FORMAT = 'mesh-editor/editable-meshes';
+const EXPORT_VERSION = 1;
+
+/** A file holding the meshes as they are stored, so importing goes through the same path as loading storage */
+export function exportEditables(meshes: EditableMesh[]): string {
+  return JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: Date.now(), meshes });
+}
+
+/** Throws with a message for the user when the text isn't an export, or holds no usable mesh */
+export function parseEditablesFile(text: string): EditableMesh[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('it is not a JSON file');
+  }
+  // A bare array is what browser storage holds, in case someone copies it out by hand
+  const file = parsed as { format?: unknown; meshes?: unknown } | null;
+  const stored = Array.isArray(parsed) ? parsed : file?.format === EXPORT_FORMAT ? file.meshes : undefined;
+  if (stored === undefined) throw new Error('it is not an editable mesh export');
+  const meshes = readStoredMeshes(stored);
+  if (!meshes.length) throw new Error('it holds no editable meshes that could be read');
+  return meshes;
+}
+
+/** Imported meshes get new ids, so importing the same file twice gives copies, and names unique among the existing ones */
+export function importEditables(imported: EditableMesh[], existing: EditableMesh[]): EditableMesh[] {
+  const taken = existing.map((mesh) => mesh.profile.name);
+  return imported.map((mesh) => {
+    const name = uniqueName(mesh.profile.name, taken);
+    taken.push(name);
+    return { ...mesh, id: crypto.randomUUID(), profile: { ...mesh.profile, name } };
+  });
 }
