@@ -7,6 +7,12 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-14 Only build the grids the current view needs
+
+Fixed in 5f3513a. The interpolated grids for the shown, A, B and averaged meshes are built only in the "mesh" surface mode.
+The issue's "only probe points shown" turned out to mean the "probed" surface mode. Making brush frames cheaper in
+"mesh" mode is left to ME-16.
+
 ### ME-13 Simplify the 2D overlay conditions
 
 Fixed in e0b7269. App.tsx derives one `overlay2d` value (kind, surface, probed grid, colour range) for the 2D diff or

@@ -8,7 +8,6 @@ IDs are permanent, so the order can change without renumbering.
 
 ## Order
 
-- [ ] **ME-14** Only build the grids the current view needs
 - [ ] **ME-15** Make `useDisposable` safe when effects re-run
 - [ ] **ME-16** Keep brush strokes cheap on large meshes
 - [ ] **ME-17** Use the browser's locale for timestamps
@@ -53,13 +52,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-14 Only build the grids the current view needs
-
-`useMeshGrids` always builds the interpolated grid, even when only probe points are shown, and it rebuilds it on
-every brush frame for the mesh being edited.
-
-**Fix:** build each grid only when the view uses it.
 
 ### ME-15 Make `useDisposable` safe when effects re-run
 
