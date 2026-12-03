@@ -37,7 +37,7 @@ import {
   type TiltSettings,
   type TiltTarget,
 } from '../lib/tilt';
-import type { Airbrush, BrushPoint } from '../useAirbrush';
+import type { Airbrush, BrushPoint } from '../hooks/useAirbrush';
 import type { ViewOptions } from '../viewOptions';
 import { PlusTag, RoleTag } from './RoleTag';
 import { CameraRig, ViewCube, type ViewChanger } from './ViewCube';

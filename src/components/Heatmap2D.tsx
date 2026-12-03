@@ -5,7 +5,7 @@ import type { Rect } from '../lib/klipperConfig';
 import type { PointValue } from '../lib/meshStats';
 import { MULTI_TINT, ROLE_TINT, type CompareRole } from '../lib/compare';
 import { BRUSH_TINT, RIM_DASH_PERIOD_MM, RIM_OPACITY, SPOT_OPACITY, brushReaches, brushWeight } from '../lib/brush';
-import type { BrushPoint } from '../useAirbrush';
+import type { BrushPoint } from '../hooks/useAirbrush';
 import type { SceneBrush, SceneTilt } from './MeshScene';
 import type { ViewOptions } from '../viewOptions';
 import { MEASURED_OUTLINE, POINT_TINT, type PointMark } from '../lib/editable';
