@@ -9,7 +9,6 @@ IDs are permanent, so the order can change without renumbering.
 ## Order
 
 - [ ] **ME-28** Ghost surfaces z-fight with the surface they nearly match
-- [ ] **ME-15** Make `useDisposable` safe when effects re-run
 - [ ] **ME-16** Keep brush strokes cheap on large meshes
 - [ ] **ME-17** Use the browser's locale for timestamps
 - [ ] **ME-18** Undo shortcut fires inside selects and editable text
@@ -54,14 +53,6 @@ by hand.
 **Fix:** offer a download of the source printer.cfg with the `#*# [bed_mesh <name>]` section replaced or added. Keep
 everything else byte for byte, and create the SAVE_CONFIG block if the file has none. Write it as a pure function
 with tests.
-
-### ME-15 Make `useDisposable` safe when effects re-run
-
-`useDisposable` in [src/components/MeshScene.tsx](../src/components/MeshScene.tsx) creates the object in `useMemo`
-and disposes it in an effect. Under StrictMode, or when React drops a memo, the effect's cleanup can dispose an
-object that is still being rendered. three.js re-uploads it, so this is hidden today.
-
-**Fix:** tie creation and disposal to the same lifecycle, so a disposed object is never handed out.
 
 ### ME-16 Keep brush strokes cheap on large meshes
 

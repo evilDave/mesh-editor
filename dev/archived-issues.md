@@ -7,6 +7,13 @@ Issues from [issues.md](issues.md) that have been fixed or closed, newest first,
 Fixed in <commit>. One line on what was done, or why it was closed without a fix.
 -->
 
+### ME-15 Make `useDisposable` safe when effects re-run
+
+Fixed in 8ec4dcc. When the effect re-runs for an object it already disposed, as StrictMode does in development, the hook
+builds a new one, with the comment citing the React docs and facebook/react#34259. A disposed object can still be drawn
+for one frame after a subtree mounts, in development only. A layout effect didn't avoid that, so the hook keeps
+`useEffect`.
+
 ### ME-14 Only build the grids the current view needs
 
 Fixed in 5f3513a. The interpolated grids for the shown, A, B and averaged meshes are built only in the "mesh" surface mode.
