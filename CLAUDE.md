@@ -87,8 +87,8 @@ npm run build
 
 ## Running and testing in a browser
 
-- `npm run dev` serves `samples/` at http://localhost:5173. Vite allows only one dev server per project, and the
-  user often has one running, so don't start another or kill theirs.
+- `npm run dev` serves the app at http://localhost:5173 with nothing preloaded, like the online version. Vite allows
+  only one dev server per project, and the user often has one running, so don't start another or kill theirs.
 - For your own testing, run `npm run build`, then `node bin/mesh-editor.js -p <free port> --no-open samples`, and
   stop it afterwards.
 - To drive the app, install `playwright-core` in your scratchpad, never in this project, and launch the system

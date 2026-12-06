@@ -26,7 +26,7 @@ node bin/mesh-editor.js ~/printer_data/config/printer.cfg
 This starts a small local server and opens the app in your browser. You can give it several files, or folders:
 
 ```text
-Usage: mesh-editor [options] <printer.cfg | folder> [more.cfg | folder ...]
+Usage: mesh-editor [options] [printer.cfg | folder ...]
 
 Options:
   -p, --port <port>  Port to listen on (default 5317, increments if busy)
@@ -35,7 +35,7 @@ Options:
 ```
 
 A folder loads every `.cfg` file directly inside it. Files are read again each time you reload the page, so a new
-`SAVE_CONFIG` shows up without restarting the server.
+`SAVE_CONFIG` shows up without restarting the server. With no files or folders, nothing is preloaded, as online.
 
 You can also drop config files onto the Meshes panel, or use **Open file…**. A file opened this way is read once;
 open it again to pick up changes. It is kept in the browser and opened again on your next visit, until you remove it
@@ -117,7 +117,7 @@ edit the file while Klipper is running, restart before anything runs `SAVE_CONFI
 ## Development
 
 ```sh
-npm run dev           # Vite dev server at http://localhost:5173 with samples/ preloaded
+npm run dev           # Vite dev server at http://localhost:5173
 npm run lint
 npm run format:check  # npm run format fixes it
 npm run typecheck
@@ -125,14 +125,13 @@ npm test
 npm run build
 ```
 
-`npm run dev` sets `MESH_EDITOR_CFG=samples`. To load other configs into the dev server, set it yourself to files or
-folders, separated by `:` (`;` on Windows):
+`npm run dev` and `npm start` (the built app, through the CLI server) preload nothing, like the online version: open
+or drop files in the app. To preload configs into the dev server anyway, set `MESH_EDITOR_CFG` to files or folders,
+separated by `:` (`;` on Windows):
 
 ```sh
 MESH_EDITOR_CFG=$HOME/printer_data/config:other/printer.cfg npx vite
 ```
-
-`npm start` runs the built app with `samples/`, like the CLI.
 
 Every push to `main` is built, checked and published to GitHub Pages by
 [.github/workflows/pages.yml](.github/workflows/pages.yml). The build uses relative asset paths, so the same `dist/`

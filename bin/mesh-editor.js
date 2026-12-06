@@ -24,10 +24,11 @@ const MIME_TYPES = {
   '.map': 'application/json',
 };
 
-const usage = `Usage: mesh-editor [options] <printer.cfg | folder> [more.cfg | folder ...]
+const usage = `Usage: mesh-editor [options] [printer.cfg | folder ...]
 
 Visualise Klipper bed meshes stored in printer.cfg files.
 A folder loads every .cfg file directly inside it, re-read on each browser reload.
+With none, nothing is preloaded: open or drop files in the app, as online.
 
 Options:
   -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, increments if busy)
