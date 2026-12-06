@@ -38,7 +38,8 @@ A folder loads every `.cfg` file directly inside it. Files are read again each t
 `SAVE_CONFIG` shows up without restarting the server.
 
 You can also drop config files onto the Meshes panel, or use **Open file…**. A file opened this way is read once;
-open it again to pick up changes.
+open it again to pick up changes. It is kept in the browser and opened again on your next visit, until you remove it
+with its × button or **Clear files**. Opening a file that is already open, unchanged, does nothing.
 
 `[include ...]` lines are not followed yet. If your bed size, probe or homing settings are in an included file, also
 load that file: the app looks for each setting in the mesh's own file first, then in the other loaded files.
@@ -95,7 +96,8 @@ is reloaded; the edits themselves are kept.
 
 ## Where edits are stored
 
-Editable meshes and bed sizes are kept in the browser's `localStorage`, and the test print in its IndexedDB. They
+Editable meshes and bed sizes are kept in the browser's `localStorage`, and opened files and the test print in its
+IndexedDB. They
 belong to that browser and that address: another browser, a private window, or the app served on a different port
 starts empty, and so does the online version: edits made there are not seen by a local copy, nor the other way
 round. Clearing the site's data deletes them, so use **Export** to keep a copy of a mesh you care about.
