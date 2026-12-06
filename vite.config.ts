@@ -17,6 +17,8 @@ function cliFilesPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // Relative asset URLs, so the same build works at the CLI server's root and under GitHub Pages' /mesh-editor/
+  base: './',
   plugins: [react(), cliFilesPlugin()],
   build: {
     // three.js dominates the bundle; served locally so size is not a concern

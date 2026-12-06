@@ -1,11 +1,12 @@
 # Deployment and Klipper integration options
 
-Notes for future consideration. Nothing here is implemented yet.
+Notes for future consideration. Apart from GitHub Pages, nothing here is implemented yet.
 
 ## Current state
 
 - The app runs entirely in the browser: files load by drag-and-drop or the file picker, editable meshes are kept in `localStorage`, and output is copied to the clipboard.
-- `/api/files` only preloads configs passed on the command line (`bin/mesh-editor.js`, `vite.config.ts`). The client ignores it if it fails, so a static host works.
+- `/api/files` only preloads configs passed on the command line (`bin/mesh-editor.js`, `vite.config.ts`). The client fetches it relative to the page and ignores it if it fails, so a static host works.
+- GitHub Pages: [.github/workflows/pages.yml](../.github/workflows/pages.yml) publishes `main` to https://evildave.github.io/mesh-editor/. Vite's `base` is `./`, so the same build also works at the CLI server's root.
 - The clipboard needs HTTPS or localhost.
 - `klipperConfig.ts` does not follow `[include]` lines.
 
@@ -13,7 +14,7 @@ Notes for future consideration. Nothing here is implemented yet.
 
 | Option                                                             | Notes                                                                                                                                                              |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Static hosting (GitHub Pages, Cloudflare Pages, Netlify)           | Free, and config files never leave the browser. GitHub Pages needs `base` set in Vite and the `/api/files` fetch made relative.                                    |
+| Static hosting (GitHub Pages, Cloudflare Pages, Netlify)           | Free, and config files never leave the browser. GitHub Pages is set up (see above).                                                                                |
 | npm / `npx`                                                        | `package.json` already has `bin` and `files`. Needs a scoped package name, and react/three should move to `devDependencies` because they are bundled into `dist/`. |
 | Single executable (Bun, Node single executable applications, Deno) | 50–110 MB each. Unsigned binaries trigger macOS Gatekeeper and Windows SmartScreen warnings.                                                                       |
 | Tauri desktop app                                                  | Small, with native file dialogs, but needs the Rust toolchain. Only worth it for direct file write-back off the Pi.                                                |

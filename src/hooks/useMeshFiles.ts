@@ -63,7 +63,8 @@ export function useMeshFiles(onAdded: (loaded: LoadedFile[]) => void, onError: (
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/files', { signal: controller.signal })
+    // Relative, so it resolves under a sub-path such as GitHub Pages; there it 404s and nothing is preloaded
+    fetch('api/files', { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { files: [] }))
       .then((body: { files?: ServedFile[] }) => {
         if (controller.signal.aborted || !body.files?.length) return;

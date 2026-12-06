@@ -7,9 +7,15 @@ result is a `[bed_mesh]` block to paste back into printer.cfg.
 
 Everything runs in the browser. Config files are never uploaded anywhere.
 
-## Running it
+## Trying it online
 
-You need Node.js 20.19 or later (22.12 or later on Node 22). From this directory:
+The latest version is at **https://evildave.github.io/mesh-editor/**. Open your printer.cfg with **Open file…** or
+drop it onto the Meshes panel. [samples/printer.cfg](samples/printer.cfg) has a few meshes to try if you don't have
+one to hand.
+
+## Running it locally
+
+Running it locally lets it load your config files on start and pick up a new `SAVE_CONFIG` on reload. You need Node.js 20.19 or later (22.12 or later on Node 22). From this directory:
 
 ```sh
 npm install
@@ -91,7 +97,8 @@ is reloaded; the edits themselves are kept.
 
 Editable meshes and bed sizes are kept in the browser's `localStorage`, and the test print in its IndexedDB. They
 belong to that browser and that address: another browser, a private window, or the app served on a different port
-starts empty. Clearing the site's data deletes them, so use **Export** to keep a copy of a mesh you care about.
+starts empty, and so does the online version: edits made there are not seen by a local copy, nor the other way
+round. Clearing the site's data deletes them, so use **Export** to keep a copy of a mesh you care about.
 
 ## Putting a mesh back on the printer
 
@@ -124,6 +131,10 @@ MESH_EDITOR_CFG=$HOME/printer_data/config:other/printer.cfg npx vite
 ```
 
 `npm start` runs the built app with `samples/`, like the CLI.
+
+Every push to `main` is built, checked and published to GitHub Pages by
+[.github/workflows/pages.yml](.github/workflows/pages.yml). The build uses relative asset paths, so the same `dist/`
+works at the CLI server's root and under `/mesh-editor/`.
 
 The code is in `src/` (React, three.js through @react-three/fiber) and the CLI server is in `bin/` and `server/`.
 Notes for working on it, including the issue workflow, are in [CLAUDE.md](CLAUDE.md), and open issues are in
