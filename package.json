@@ -2,6 +2,7 @@
   "name": "mesh-editor",
   "version": "0.1.0",
   "description": "Visualise, compare and edit Klipper bed levelling meshes stored in printer.cfg",
+  "license": "GPL-3.0-only",
   "type": "module",
   "bin": {
     "mesh-editor": "bin/mesh-editor.js"

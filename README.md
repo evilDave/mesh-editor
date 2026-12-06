@@ -128,3 +128,8 @@ MESH_EDITOR_CFG=$HOME/printer_data/config:other/printer.cfg npx vite
 The code is in `src/` (React, three.js through @react-three/fiber) and the CLI server is in `bin/` and `server/`.
 Notes for working on it, including the issue workflow, are in [CLAUDE.md](CLAUDE.md), and open issues are in
 [dev/issues.md](dev/issues.md).
+
+## License
+
+GNU GPLv3, the same as Klipper: see [LICENSE](LICENSE). Mesh interpolation in
+[src/lib/interpolate.ts](src/lib/interpolate.ts) is ported from Klipper's `klippy/extras/bed_mesh.py`.
